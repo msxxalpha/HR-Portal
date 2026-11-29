@@ -578,7 +578,10 @@
         try {
             await loadProductLookup();
             $("relatedProductHint").textContent = "برای جستجو بر اساس کد یا عنوان تایپ کنید.";
-            renderProductOptions($("relatedProductSearch").value);
+            const selectedCode = $("relatedProductCode").value;
+            const currentText = $("relatedProductSearch").value;
+            const isExistingSelection = selectedCode && currentText.startsWith(selectedCode + " —");
+            renderProductOptions(isExistingSelection ? "" : currentText);
         } catch (error) {
             $("relatedProductHint").textContent = error.message;
             hideProductOptions();

@@ -475,6 +475,110 @@ public sealed class EngineeringDocumentsController(
         return RedirectToAction(nameof(Manage), new { nodeId });
     }
 
+    [HttpGet, Authorize(Policy = "EngineeringDocuments.Manage")]
+    public async Task<IActionResult> PublishDetails(int id)
+    {
+        var document = await db.EngineeringDocuments.AsNoTracking()
+            .Where(x => x.Id == id && x.IsActive && !x.IsPublished && x.Node.IsActive &&
+                !x.Node.Children.Any())
+            .Select(x => new
+            {
+                x.Id, x.Title, TypeTitle = x.Type.Title, NodeTitle = x.Node.Title,
+                x.DocumentNumber, x.RevisionLabel, x.RelatedProductCode, x.RelatedProductTitle,
+                x.EffectiveDate, x.Keywords, x.Description, x.HasBeenPublished,
+                CurrentVersion = x.Versions.Where(v => v.IsCurrent).Select(v => new
+                {
+                    v.VersionNumber, v.OriginalFileName, v.FileSize, v.UploadedAtUtc,
+                    v.UploadedByName, v.UploadedByPersonnelNumber, v.ChangeNote
+                }).FirstOrDefault()
+            })
+            .FirstOrDefaultAsync();
+
+        if (document is null || document.CurrentVersion is null)
+            return NotFound();
+
+        await audit.WriteAsync("مشاهده اطلاعات مستند پیش از انتشار", nameof(EngineeringDocument), id.ToString(),
+            $"عنوان: {document.Title} | نوع: {document.TypeTitle} | نسخه آماده انتشار: V{document.CurrentVersion.VersionNumber}");
+        return View(new EngineeringDocumentPublishDetailsViewModel
+        {
+            Id = document.Id,
+            Title = document.Title,
+            TypeTitle = document.TypeTitle,
+            NodeTitle = document.NodeTitle,
+            DocumentNumber = document.DocumentNumber,
+            RevisionLabel = document.RevisionLabel,
+            RelatedProductCode = document.RelatedProductCode,
+            RelatedProductTitle = document.RelatedProductTitle,
+            EffectiveDate = document.EffectiveDate,
+            Keywords = document.Keywords,
+            Description = document.Description,
+            HasBeenPublished = document.HasBeenPublished,
+            VersionNumber = document.CurrentVersion.VersionNumber,
+            OriginalFileName = document.CurrentVersion.OriginalFileName,
+            FileSize = document.CurrentVersion.FileSize,
+            UploadedAtUtc = document.CurrentVersion.UploadedAtUtc,
+            UploadedByName = document.CurrentVersion.UploadedByName,
+            UploadedByPersonnelNumber = document.CurrentVersion.UploadedByPersonnelNumber,
+            ChangeNote = document.CurrentVersion.ChangeNote
+        });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> VersionHistory(int id)
+    {
+        var canManage = User.HasClaim("IsAdmin", "1") ||
+            User.HasClaim("Permission", "EngineeringDocuments.Manage");
+        var canView = canManage || User.HasClaim("Permission", "EngineeringDocuments.View");
+        if (!canView) return Forbid();
+
+        var query = db.EngineeringDocuments.AsNoTracking()
+            .Where(x => x.Id == id && x.IsActive);
+        if (!canManage)
+            query = query.Where(x => x.IsPublished && x.PublishDate.HasValue &&
+                x.Node.IsActive && !x.Node.Children.Any());
+
+        var document = await query.Select(x => new
+        {
+            x.Id, x.Title, TypeTitle = x.Type.Title, NodeTitle = x.Node.Title,
+            x.DocumentNumber, x.RevisionLabel, x.RelatedProductCode, x.RelatedProductTitle,
+            x.PublishDate, x.IsPublished
+        }).FirstOrDefaultAsync();
+        if (document is null) return NotFound();
+
+        var versions = await db.EngineeringDocumentVersions.AsNoTracking()
+            .Where(x => x.EngineeringDocumentId == id)
+            .OrderByDescending(x => x.VersionNumber)
+            .Select(x => new EngineeringDocumentVersionHistoryItem
+            {
+                Id = x.Id,
+                VersionNumber = x.VersionNumber,
+                OriginalFileName = x.OriginalFileName,
+                FileSize = x.FileSize,
+                UploadedAtUtc = x.UploadedAtUtc,
+                UploadedByName = x.UploadedByName,
+                UploadedByPersonnelNumber = x.UploadedByPersonnelNumber,
+                ChangeNote = x.ChangeNote,
+                IsCurrent = x.IsCurrent
+            }).ToListAsync();
+
+        await audit.WriteAsync("مشاهده سوابق نسخه‌های مستند مهندسی", nameof(EngineeringDocument), id.ToString(),
+            $"عنوان: {document.Title} | تعداد نسخه‌ها: {versions.Count} | نمایش به مدیر: {canManage}");
+        return View(new EngineeringDocumentVersionHistoryViewModel
+        {
+            DocumentId = document.Id,
+            Title = document.Title,
+            TypeTitle = document.TypeTitle,
+            NodeTitle = document.NodeTitle,
+            DocumentNumber = document.DocumentNumber,
+            RevisionLabel = document.RevisionLabel,
+            RelatedProductCode = document.RelatedProductCode,
+            RelatedProductTitle = document.RelatedProductTitle,
+            PublishDate = document.PublishDate,
+            IsPublished = document.IsPublished,
+            Versions = versions
+        });
+    }
+
     [HttpPost, Authorize(Policy = "EngineeringDocuments.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Publish(int id)
     {
@@ -689,34 +793,119 @@ public sealed class EngineeringDocumentsController(
     public async Task<IActionResult> ViewDocument(int id)
     {
         var document = await db.EngineeringDocuments.AsNoTracking()
-            .Where(x => x.Id == id && x.IsActive && x.IsPublished && x.PublishDate.HasValue && x.Node.IsActive &&
-                !x.Node.Children.Any() && x.Versions.Any(v => v.IsCurrent))
+            .Where(x => x.Id == id && x.IsActive && x.IsPublished && x.PublishDate.HasValue &&
+                x.Node.IsActive && !x.Node.Children.Any())
             .Select(x => new
             {
                 x.Title,
                 x.DocumentNumber,
-                PdfContent = x.Versions.Where(v => v.IsCurrent).OrderByDescending(v => v.VersionNumber)
-                    .Select(v => v.PdfContent).FirstOrDefault()
+                CurrentVersion = x.Versions.Where(v => v.IsCurrent).OrderByDescending(v => v.VersionNumber)
+                    .Select(v => new { v.Id, v.VersionNumber, v.PdfContent }).FirstOrDefault()
             })
             .FirstOrDefaultAsync();
-        if (document is null || document.PdfContent is null || document.PdfContent.Length == 0)
+        if (document?.CurrentVersion?.PdfContent is not { Length: > 0 })
             return NotFound();
 
+        return await RenderDocumentViewerAsync(
+            id, document.CurrentVersion.Id, document.CurrentVersion.VersionNumber,
+            document.CurrentVersion.PdfContent, "published",
+            "مشاهده تصویر مستند مهندسی",
+            $"عنوان: {document.Title} | شماره: {document.DocumentNumber} | نسخه: V{document.CurrentVersion.VersionNumber}");
+    }
+
+    [HttpGet, Authorize(Policy = "EngineeringDocuments.Manage")]
+    public async Task<IActionResult> PreviewPendingDocument(int id)
+    {
+        var document = await db.EngineeringDocuments.AsNoTracking()
+            .Where(x => x.Id == id && x.IsActive && !x.IsPublished && x.Node.IsActive && !x.Node.Children.Any())
+            .Select(x => new
+            {
+                x.Title, x.DocumentNumber,
+                CurrentVersion = x.Versions.Where(v => v.IsCurrent)
+                    .Select(v => new { v.Id, v.VersionNumber, v.PdfContent }).FirstOrDefault()
+            })
+            .FirstOrDefaultAsync();
+        if (document?.CurrentVersion?.PdfContent is not { Length: > 0 })
+            return NotFound();
+
+        return await RenderDocumentViewerAsync(
+            id, document.CurrentVersion.Id, document.CurrentVersion.VersionNumber,
+            document.CurrentVersion.PdfContent, "publish-preview",
+            "پیش‌نمایش مستند پیش از انتشار",
+            $"عنوان: {document.Title} | شماره: {document.DocumentNumber} | نسخه آماده انتشار: V{document.CurrentVersion.VersionNumber}");
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ViewVersion(int id, int versionId)
+    {
+        var canManage = User.HasClaim("IsAdmin", "1") ||
+            User.HasClaim("Permission", "EngineeringDocuments.Manage");
+        var canView = canManage || User.HasClaim("Permission", "EngineeringDocuments.View");
+        if (!canView) return Forbid();
+
+        var document = await db.EngineeringDocuments.AsNoTracking()
+            .Where(x => x.Id == id && x.IsActive && x.Node.IsActive && !x.Node.Children.Any())
+            .Select(x => new { x.Title, x.DocumentNumber, x.IsPublished, x.PublishDate })
+            .FirstOrDefaultAsync();
+        if (document is null || (!canManage && (!document.IsPublished || !document.PublishDate.HasValue)))
+            return NotFound();
+
+        var version = await db.EngineeringDocumentVersions.AsNoTracking()
+            .Where(x => x.Id == versionId && x.EngineeringDocumentId == id)
+            .Select(x => new { x.Id, x.VersionNumber, x.PdfContent })
+            .FirstOrDefaultAsync();
+        if (version?.PdfContent is not { Length: > 0 })
+            return NotFound();
+
+        return await RenderDocumentViewerAsync(
+            id, version.Id, version.VersionNumber, version.PdfContent, "version-history",
+            "مشاهده نسخه مستند مهندسی",
+            $"عنوان: {document.Title} | شماره: {document.DocumentNumber} | نسخه تاریخی: V{version.VersionNumber}");
+    }
+
+    private async Task<IActionResult> RenderDocumentViewerAsync(
+        int documentId, int versionId, int versionNumber, byte[] pdfContent,
+        string viewMode, string action, string description)
+    {
         try
         {
             var ownerKey = ReportTempOwner.GetKey(User);
             var watermark = GetCurrentUserName() + " | " +
                 (User.FindFirst("PersonnelNumber")?.Value ?? User.FindFirst("AdminUsername")?.Value ?? "کاربر سامانه");
             var images = await imageStore.CreateAsync(
-                document.PdfContent, id, ownerKey, watermark, HttpContext.RequestAborted);
+                pdfContent, documentId, ownerKey, watermark, HttpContext.RequestAborted, versionId);
 
-            // The publication state may change while PDFium is rendering. Recheck
-            // after rendering so an old BLOB cannot create a fresh viewer token.
-            var stillPublished = await db.EngineeringDocuments.AsNoTracking().AnyAsync(x =>
-                x.Id == id && x.IsActive && x.IsPublished && x.PublishDate.HasValue &&
-                x.Node.IsActive && !x.Node.Children.Any() && x.Versions.Any(v => v.IsCurrent),
-                HttpContext.RequestAborted);
-            if (!stillPublished)
+            var canManage = User.HasClaim("IsAdmin", "1") ||
+                User.HasClaim("Permission", "EngineeringDocuments.Manage");
+            var currentVersionQuery = db.EngineeringDocuments.AsNoTracking()
+                .Where(x => x.Id == documentId && x.IsActive && x.Node.IsActive && !x.Node.Children.Any() &&
+                    x.Versions.Any(v => v.Id == versionId && v.EngineeringDocumentId == documentId));
+            if (viewMode == "published")
+                currentVersionQuery = currentVersionQuery.Where(x => x.IsPublished && x.PublishDate.HasValue &&
+                    x.Versions.Any(v => v.Id == versionId && v.IsCurrent));
+            else if (viewMode == "publish-preview")
+            {
+                if (!canManage)
+                {
+                    imageStore.Delete(ownerKey, images.Token);
+                    return Forbid();
+                }
+                currentVersionQuery = currentVersionQuery.Where(x => !x.IsPublished &&
+                    x.Versions.Any(v => v.Id == versionId && v.IsCurrent));
+            }
+            else if (viewMode == "version-history")
+            {
+                if (!canManage)
+                    currentVersionQuery = currentVersionQuery.Where(x => x.IsPublished && x.PublishDate.HasValue);
+            }
+            else
+            {
+                imageStore.Delete(ownerKey, images.Token);
+                return NotFound();
+            }
+
+            var stillAllowed = await currentVersionQuery.AnyAsync(HttpContext.RequestAborted);
+            if (!stillAllowed)
             {
                 imageStore.Delete(ownerKey, images.Token);
                 return NotFound();
@@ -724,16 +913,18 @@ public sealed class EngineeringDocumentsController(
 
             var tokens = antiforgery.GetAndStoreTokens(HttpContext);
             SetPrivateHeaders();
-            await audit.WriteAsync("مشاهده مستند مهندسی", nameof(EngineeringDocument), id.ToString(),
-                "عنوان: " + document.Title + " | شماره: " + document.DocumentNumber);
+            await audit.WriteAsync(action, nameof(EngineeringDocument), documentId.ToString(),
+                description + " | نوع مشاهده: " + viewMode);
             return View("~/Views/Shared/SecureReportViewer.cshtml", new SecureReportViewerVm
             {
                 Token = images.Token,
                 PageCount = images.PageCount,
-                PageUrl = Url.Action(nameof(DocumentPage), "EngineeringDocuments")!,
-                CloseUrl = Url.Action(nameof(CloseDocument), "EngineeringDocuments")!,
+                PageUrl = Url.Action(nameof(DocumentPage), "EngineeringDocuments",
+                    new { documentId, versionId, viewMode })!,
+                CloseUrl = Url.Action(nameof(CloseDocument), "EngineeringDocuments",
+                    new { documentId, versionId, viewMode })!,
                 AntiForgeryToken = tokens.RequestToken ?? "",
-                Title = "مشاهده مستند مهندسی | " + document.Title
+                Title = action + " | " + description
             });
         }
         catch (Exception exception)
@@ -745,24 +936,100 @@ public sealed class EngineeringDocumentsController(
     }
 
     [HttpGet, Authorize(Policy = "EngineeringDocuments.View")]
-    public IActionResult DocumentPage(string token, int page)
+    public async Task<IActionResult> DocumentPage(
+        string token, int page, int? documentId, int? versionId, string? viewMode)
     {
+        var ownerKey = ReportTempOwner.GetKey(User);
         try
         {
-            var path = imageStore.GetPagePath(ReportTempOwner.GetKey(User), token, page);
+            if (!imageStore.TryGetIdentity(ownerKey, token, out var tokenDocumentId, out var tokenVersionId))
+                return NotFound();
+
+            if (documentId.HasValue || versionId.HasValue || !string.IsNullOrWhiteSpace(viewMode))
+            {
+                if (!documentId.HasValue || !versionId.HasValue ||
+                    documentId.Value != tokenDocumentId || tokenVersionId != versionId.Value)
+                    return NotFound();
+
+                var canManage = User.HasClaim("IsAdmin", "1") ||
+                    User.HasClaim("Permission", "EngineeringDocuments.Manage");
+                var canView = canManage || User.HasClaim("Permission", "EngineeringDocuments.View");
+                if (!canView) return Forbid();
+
+                var documentQuery = db.EngineeringDocuments.AsNoTracking()
+                    .Where(x => x.Id == documentId.Value && x.IsActive && x.Node.IsActive && !x.Node.Children.Any() &&
+                        x.Versions.Any(v => v.Id == versionId.Value && v.EngineeringDocumentId == x.Id));
+                if (viewMode == "published")
+                    documentQuery = documentQuery.Where(x => x.IsPublished && x.PublishDate.HasValue &&
+                        x.Versions.Any(v => v.Id == versionId.Value && v.IsCurrent));
+                else if (viewMode == "publish-preview")
+                {
+                    if (!canManage) return Forbid();
+                    documentQuery = documentQuery.Where(x => !x.IsPublished &&
+                        x.Versions.Any(v => v.Id == versionId.Value && v.IsCurrent));
+                }
+                else if (viewMode == "version-history")
+                {
+                    if (!canManage)
+                        documentQuery = documentQuery.Where(x => x.IsPublished && x.PublishDate.HasValue);
+                }
+                else
+                    return NotFound();
+
+                var access = await documentQuery.Select(x => new
+                {
+                    x.Title,
+                    VersionNumber = x.Versions.Where(v => v.Id == versionId.Value)
+                        .Select(v => v.VersionNumber).FirstOrDefault()
+                }).FirstOrDefaultAsync();
+                if (access is null) return NotFound();
+
+                await audit.WriteAsync("مشاهده صفحه تصویر مستند مهندسی", nameof(EngineeringDocument),
+                    documentId.Value.ToString(),
+                    $"عنوان: {access.Title} | نسخه: V{access.VersionNumber} | صفحه تصویر: {page + 1} | نوع مشاهده: {viewMode}");
+            }
+
+            var path = imageStore.GetPagePath(ownerKey, token, page);
             if (!System.IO.File.Exists(path)) return NotFound();
             SetPrivateHeaders();
             Response.Headers.ContentDisposition = "inline";
             return PhysicalFile(path, "image/png");
         }
         catch (ArgumentException) { return NotFound(); }
+        catch (IOException) { return NotFound(); }
     }
 
-    [HttpPost, Authorize(Policy = "EngineeringDocuments.View"), ValidateAntiForgeryToken]
-    public IActionResult CloseDocument(string token)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CloseDocument(
+        string token, int? documentId, int? versionId, string? viewMode)
     {
-        imageStore.Delete(ReportTempOwner.GetKey(User), token);
-        return NoContent();
+        var canManage = User.HasClaim("IsAdmin", "1") ||
+            User.HasClaim("Permission", "EngineeringDocuments.Manage");
+        var canView = canManage || User.HasClaim("Permission", "EngineeringDocuments.View");
+        if (!canView) return Forbid();
+
+        var ownerKey = ReportTempOwner.GetKey(User);
+        try
+        {
+            if (!imageStore.TryGetIdentity(ownerKey, token, out var tokenDocumentId, out var tokenVersionId))
+                return NotFound();
+            if (documentId.HasValue && documentId.Value != tokenDocumentId ||
+                versionId.HasValue && versionId != tokenVersionId)
+                return NotFound();
+
+            imageStore.Delete(ownerKey, token);
+            if (documentId.HasValue && versionId.HasValue)
+            {
+                var versionNumber = await db.EngineeringDocumentVersions.AsNoTracking()
+                    .Where(x => x.Id == versionId.Value && x.EngineeringDocumentId == documentId.Value)
+                    .Select(x => (int?)x.VersionNumber).FirstOrDefaultAsync();
+                await audit.WriteAsync("خروج از نمایش تصویری مستند مهندسی", nameof(EngineeringDocument),
+                    documentId.Value.ToString(),
+                    $"نسخه: {(versionNumber.HasValue ? "V" + versionNumber.Value : "نامشخص")} | نوع مشاهده: {viewMode}");
+            }
+            return NoContent();
+        }
+        catch (IOException) { return NotFound(); }
     }
 
     private IActionResult UploadError(int nodeId, string message)

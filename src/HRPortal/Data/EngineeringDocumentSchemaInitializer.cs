@@ -91,6 +91,13 @@ IF COL_LENGTH(N'dbo.EngineeringDocuments', N'IsPublished') IS NULL
 IF COL_LENGTH(N'dbo.EngineeringDocuments', N'HasBeenPublished') IS NULL
     ALTER TABLE [dbo].[EngineeringDocuments] ADD [HasBeenPublished] bit NOT NULL
         CONSTRAINT [DF_EngineeringDocuments_HasBeenPublished] DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.EngineeringDocuments', N'RelatedProductCode') IS NULL
+    ALTER TABLE [dbo].[EngineeringDocuments] ADD [RelatedProductCode] nvarchar(100) NOT NULL
+        CONSTRAINT [DF_EngineeringDocuments_RelatedProductCode] DEFAULT N'';
+IF COL_LENGTH(N'dbo.EngineeringDocuments', N'RelatedProductTitle') IS NULL
+    ALTER TABLE [dbo].[EngineeringDocuments] ADD [RelatedProductTitle] nvarchar(250) NOT NULL
+        CONSTRAINT [DF_EngineeringDocuments_RelatedProductTitle] DEFAULT N'';
 IF COL_LENGTH(N'dbo.EngineeringDocuments', N'PublishDate') IS NOT NULL
    AND EXISTS (SELECT 1 FROM sys.columns
        WHERE object_id=OBJECT_ID(N'dbo.EngineeringDocuments') AND name=N'PublishDate' AND is_nullable=0)

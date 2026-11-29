@@ -567,6 +567,8 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.Title).HasMaxLength(250).IsRequired();
             e.Property(x => x.DocumentNumber).HasMaxLength(100).IsRequired();
             e.Property(x => x.RevisionLabel).HasMaxLength(50).IsRequired();
+            e.Property(x => x.RelatedProductCode).HasMaxLength(100).IsRequired();
+            e.Property(x => x.RelatedProductTitle).HasMaxLength(250).IsRequired();
             e.Property(x => x.PublishDate).HasColumnType("date");
             e.Property(x => x.EffectiveDate).HasColumnType("date");
             e.Property(x => x.Keywords).HasMaxLength(500).IsRequired();

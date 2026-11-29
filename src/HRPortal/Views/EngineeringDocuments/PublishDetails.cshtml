@@ -1,0 +1,70 @@
+@model HRPortal.Models.EngineeringDocumentPublishDetailsViewModel
+@using HRPortal.Services
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مشاهده اطلاعات مستند پیش از انتشار";
+    string FormatSize(long bytes) => bytes < 1024 ? bytes + " بایت"
+        : bytes < 1024 * 1024 ? (bytes / 1024d).ToString("N1") + " کیلوبایت"
+        : (bytes / (1024d * 1024d)).ToString("N2") + " مگابایت";
+}
+<link rel="stylesheet" href="@Url.Content("~/css/engineering-documents.css")" asp-append-version="true" />
+<div class="page-head">
+    <div>
+        <h1>مشاهده اطلاعات مستند پیش از انتشار</h1>
+        <p>اطلاعات این صفحه فقط برای بازبینی است و امکان ویرایش از این بخش وجود ندارد.</p>
+    </div>
+    <div class="actions">
+        <a class="btn btn-outline" href="/EngineeringDocuments/PublishList">بازگشت به لیست انتشار</a>
+    </div>
+</div>
+
+<section class="card engineering-details-card">
+    <div class="section-head">
+        <div><h3>@Model.Title</h3><span class="muted">@Model.TypeTitle · @Model.NodeTitle</span></div>
+        <span class="engineering-state inactive">@(Model.HasBeenPublished ? "نسخه جدید؛ انتشار مجدد" : "اولین انتشار")</span>
+    </div>
+    <div class="engineering-details-grid">
+        <div><span>عنوان مستند</span><strong>@Model.Title</strong></div>
+        <div><span>نوع مستند</span><strong>@Model.TypeTitle</strong></div>
+        <div><span>گره آرشیو</span><strong>@Model.NodeTitle</strong></div>
+        <div><span>شماره مستند / نقشه</span><strong>@(string.IsNullOrWhiteSpace(Model.DocumentNumber) ? "—" : Model.DocumentNumber)</strong></div>
+        <div><span>شماره بازنگری</span><strong>@(string.IsNullOrWhiteSpace(Model.RevisionLabel) ? "—" : Model.RevisionLabel)</strong></div>
+        <div><span>تاریخ اجرا / اعتبار</span><strong>@(Model.EffectiveDate.HasValue ? PersianDateService.Format(Model.EffectiveDate.Value) : "—")</strong></div>
+        <div><span>محصول / قطعه مرتبط</span><strong>@(string.IsNullOrWhiteSpace(Model.RelatedProductCode) ? "—" : Model.RelatedProductCode + " — " + Model.RelatedProductTitle)</strong></div>
+        <div><span>کلیدواژه‌ها</span><strong>@(string.IsNullOrWhiteSpace(Model.Keywords) ? "—" : Model.Keywords)</strong></div>
+        <div class="wide"><span>شرح / توضیحات</span><p>@(string.IsNullOrWhiteSpace(Model.Description) ? "—" : Model.Description)</p></div>
+    </div>
+</section>
+
+<section class="card">
+    <div class="section-head"><div><h3>اطلاعات فایل آماده انتشار</h3><span class="muted">پیش‌نمایش فایل، نسخه ثبت‌شده فعلی را بدون دانلود مستقیم به تصویر واترمارک‌دار تبدیل می‌کند.</span></div><span class="engineering-version">V@Model.VersionNumber</span></div>
+    <div class="engineering-details-grid">
+        <div><span>نام فایل</span><strong>@Model.OriginalFileName</strong></div>
+        <div><span>حجم فایل</span><strong>@FormatSize(Model.FileSize)</strong></div>
+        <div><span>بارگذاری‌کننده</span><strong>@Model.UploadedByName</strong></div>
+        <div><span>شماره پرسنلی بارگذاری‌کننده</span><strong>@(string.IsNullOrWhiteSpace(Model.UploadedByPersonnelNumber) ? "—" : Model.UploadedByPersonnelNumber)</strong></div>
+        <div><span>تاریخ بارگذاری</span><strong>@PersianDateService.FormatDateTime(Model.UploadedAtUtc.ToLocalTime())</strong></div>
+        <div class="wide"><span>یادداشت تغییرات این نسخه</span><p>@(string.IsNullOrWhiteSpace(Model.ChangeNote) ? "—" : Model.ChangeNote)</p></div>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-outline" href="/EngineeringDocuments/PreviewPendingDocument/@Model.Id" target="_blank" rel="noopener">پیش‌نمایش تصویری فایل با واترمارک</a>
+        <form method="post" action="/EngineeringDocuments/Publish" class="inline-form" data-publish-title="@Model.Title">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            <button class="btn btn-main" type="submit">انتشار مستند</button>
+        </form>
+        <a class="btn btn-outline" href="/EngineeringDocuments/PublishList">بازگشت</a>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+document.querySelectorAll("form[data-publish-title]").forEach(form => {
+    form.addEventListener("submit", event => {
+        const title = form.dataset.publishTitle || "";
+        if (!window.confirm("مستند «" + title + "» منتشر شود؟ تاریخ روز به‌صورت خودکار ثبت و نسخه برای کاربران قابل مشاهده می‌شود."))
+            event.preventDefault();
+    });
+});
+</script>
+}

@@ -935,7 +935,7 @@ public sealed class EngineeringDocumentsController(
         }
     }
 
-    [HttpGet, Authorize(Policy = "EngineeringDocuments.View")]
+    [HttpGet]
     public async Task<IActionResult> DocumentPage(
         string token, int page, int? documentId, int? versionId, string? viewMode)
     {

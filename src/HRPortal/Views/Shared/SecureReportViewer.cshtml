@@ -25,7 +25,7 @@
 <main class="pages" oncontextmenu="return false">
 @for (var page = 0; page < Model.PageCount; page++)
 {
-<img class="page" draggable="false" alt="صفحه @(page + 1)" src="@($"{Model.PageUrl}?token={Model.Token}&page={page}")" />
+<img class="page" draggable="false" alt="صفحه @(page + 1)" src="@($"{Model.PageUrl}{(Model.PageUrl.Contains('?') ? '&' : '?')}token={Model.Token}&page={page}")" />
 }
 </main>
 <div class="notice">این گزارش محرمانه است. تصاویر دارای نشان هویت کاربر هستند.</div>

@@ -42,10 +42,13 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
     private readonly string _root = Path.Combine(environment.ContentRootPath, "App_Data", "EngineeringDocumentTemp");
 
     public async Task<EngineeringDocumentImageSet> CreateAsync(
-        byte[] pdfContent, int documentId, string ownerKey, string watermark, CancellationToken cancellationToken = default)
+        byte[] pdfContent, int documentId, string ownerKey, string watermark,
+        CancellationToken cancellationToken = default, int? versionId = null)
     {
         if (documentId <= 0)
             throw new ArgumentOutOfRangeException(nameof(documentId));
+        if (versionId is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(versionId));
         if (pdfContent is null || pdfContent.Length < 8 || pdfContent.Length > 35L * 1024 * 1024 ||
             !pdfContent.AsSpan(0, 5).SequenceEqual("%PDF-"u8))
             throw new InvalidDataException("محتوای PDF ذخیره‌شده معتبر نیست.");
@@ -111,6 +114,9 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
 
             File.WriteAllText(Path.Combine(reportDirectory, ".document-id"),
                 documentId.ToString(CultureInfo.InvariantCulture));
+            if (versionId.HasValue)
+                File.WriteAllText(Path.Combine(reportDirectory, ".version-id"),
+                    versionId.Value.ToString(CultureInfo.InvariantCulture));
             File.WriteAllText(Path.Combine(reportDirectory, ".created"),
                 DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             return new EngineeringDocumentImageSet(token, pageIndex);
@@ -127,6 +133,34 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
         if (!Guid.TryParseExact(token, "N", out _) || page < 0 || page >= MaximumPages)
             throw new ArgumentException("شناسه تصویر یا شماره صفحه نامعتبر است.");
         return Path.Combine(_root, ownerKey, token, $"page-{page + 1:000}.png");
+    }
+
+    public bool TryGetIdentity(string ownerKey, string token, out int documentId, out int? versionId)
+    {
+        documentId = 0;
+        versionId = null;
+        if (!Guid.TryParseExact(token, "N", out _))
+            return false;
+
+        var directory = Path.Combine(_root, ownerKey, token);
+        var documentMarker = Path.Combine(directory, ".document-id");
+        if (!File.Exists(documentMarker))
+            return false;
+
+        if (!int.TryParse(File.ReadAllText(documentMarker).Trim(),
+                NumberStyles.None, CultureInfo.InvariantCulture, out documentId) || documentId <= 0)
+            return false;
+
+        var versionMarker = Path.Combine(directory, ".version-id");
+        if (File.Exists(versionMarker))
+        {
+            if (!int.TryParse(File.ReadAllText(versionMarker).Trim(),
+                    NumberStyles.None, CultureInfo.InvariantCulture, out var parsedVersion) || parsedVersion <= 0)
+                return false;
+            versionId = parsedVersion;
+        }
+
+        return true;
     }
 
     public void Delete(string ownerKey, string token)

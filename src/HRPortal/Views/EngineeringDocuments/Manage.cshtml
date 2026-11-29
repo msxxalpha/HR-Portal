@@ -105,7 +105,7 @@
                         }
                     </select>
                 </label>
-                <label class="wide">محصول / قطعه مرتبط
+                <label class="wide" id="relatedProductField" hidden>محصول / قطعه مرتبط
                     <div class="engineering-product-picker">
                         <input type="search" id="relatedProductSearch" autocomplete="off" placeholder="برای جستجو، کد یا عنوان محصول را وارد کنید..." aria-autocomplete="list" aria-expanded="false" aria-controls="relatedProductOptions" />
                         <input type="hidden" name="relatedProductCode" id="relatedProductCode" />
@@ -383,6 +383,12 @@
             version.disabled = !leaf(selectedNodeId);
             version.addEventListener("click",() => openDocumentModal(doc));
             actions.appendChild(version);
+
+            if (doc.isActive) {
+                const history = create("a","btn btn-outline btn-sm","سوابق نسخه‌ها");
+                history.href = "/EngineeringDocuments/VersionHistory/" + encodeURIComponent(doc.id);
+                actions.appendChild(history);
+            }
 
             const appendPostAction = (url,label,confirmMessage) => {
                 const form = create("form","inline-form");

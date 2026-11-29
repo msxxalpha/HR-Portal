@@ -30,6 +30,8 @@ public sealed class EngineeringDocumentsController(
         ViewBag.SelectedNodeId = nodeId;
         ViewBag.Types = await db.EngineeringDocumentTypes.AsNoTracking()
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync();
+        await audit.WriteAsync("مشاهده صفحه مدیریت مستندات مهندسی", nameof(EngineeringDocumentNode),
+            nodeId?.ToString(), nodeId.HasValue ? "مدیریت آرشیو با گره انتخاب‌شده " + nodeId.Value : "ورود به مدیریت ساختار آرشیو");
         return View();
     }
 
@@ -39,8 +41,11 @@ public sealed class EngineeringDocumentsController(
         ViewBag.Editing = editId.HasValue
             ? await db.EngineeringDocumentTypes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == editId.Value)
             : null;
-        return View(await db.EngineeringDocumentTypes.AsNoTracking()
-            .OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync());
+        var types = await db.EngineeringDocumentTypes.AsNoTracking()
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync();
+        await audit.WriteAsync("مشاهده فرم اطلاعات پایه مستندات مهندسی", nameof(EngineeringDocumentType),
+            editId?.ToString(), editId.HasValue ? "مشاهده فرم ویرایش نوع مستند" : "مشاهده فهرست انواع مستند");
+        return View(types);
     }
 
     [HttpGet, Authorize(Policy = "EngineeringDocuments.Manage")]
@@ -75,6 +80,8 @@ public sealed class EngineeringDocumentsController(
             })
             .ToListAsync();
 
+        await audit.WriteAsync("مشاهده فهرست مستندهای گره آرشیو", nameof(EngineeringDocumentNode), nodeId.ToString(),
+            "تعداد مستندهای بارگذاری‌شده در گره: " + rows.Count);
         return Json(rows.Select(x => new
         {
             x.Id, x.Title, x.TypeId, x.TypeTitle, x.DocumentNumber, x.RevisionLabel,
@@ -274,6 +281,8 @@ public sealed class EngineeringDocumentsController(
     public async Task<IActionResult> ProductLookup()
     {
         var result = await inputQueries.ExecuteLookupAsync("لیست کالاها");
+        await audit.WriteAsync(result.Success ? "دریافت فهرست کالاها برای مستند مهندسی" : "خطا در دریافت فهرست کالاها برای مستند مهندسی",
+            "InputQuery", "لیست کالاها", result.Success ? "تعداد اقلام: " + result.Items.Count : result.ErrorMessage);
         if (!result.Success)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { success = false, message = result.ErrorMessage });
@@ -442,6 +451,8 @@ public sealed class EngineeringDocumentsController(
         }
         catch (Exception exception)
         {
+            await audit.WriteAsync("خطا در بارگذاری مستند مهندسی", nameof(EngineeringDocument),
+                document?.Id.ToString() ?? nodeId.ToString(), "خطا: " + exception.Message);
             TempData["Error"] = "ثبت مستند انجام نشد: " + exception.Message;
             return RedirectToAction(nameof(Manage), new { nodeId });
         }
@@ -692,6 +703,8 @@ public sealed class EngineeringDocumentsController(
             })
             .ToListAsync();
 
+        await audit.WriteAsync("مشاهده لیست انتشار مستندات مهندسی", nameof(EngineeringDocument),
+            null, $"جستجو: {q?.Trim()} | صفحه: {page} | تعداد نتایج: {total}");
         return View(new EngineeringDocumentPublishViewModel
         {
             Documents = documents,
@@ -772,6 +785,8 @@ public sealed class EngineeringDocumentsController(
             .Where(x => x.IsActive && !x.Children.Any())
             .OrderBy(x => x.Title).ToListAsync();
 
+        await audit.WriteAsync("مشاهده فهرست مستندات مهندسی", nameof(EngineeringDocument), null,
+            $"جستجو: {q?.Trim()} | گره: {nodeId} | نوع: {typeId} | بازه تاریخ: {fromDate} تا {toDate} | صفحه: {page} | نتایج: {total}");
         return View(new EngineeringDocumentListViewModel
         {
             Documents = rows,
@@ -1034,6 +1049,8 @@ public sealed class EngineeringDocumentsController(
 
     private IActionResult UploadError(int nodeId, string message)
     {
+        _ = audit.WriteAsync("عدم موفقیت در ثبت یا بارگذاری مستند مهندسی", nameof(EngineeringDocumentNode),
+            nodeId.ToString(), message);
         TempData["Error"] = message;
         return RedirectToAction(nameof(Manage), new { nodeId });
     }

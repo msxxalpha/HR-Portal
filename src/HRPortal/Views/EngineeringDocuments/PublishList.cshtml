@@ -91,11 +91,15 @@
                         <small class="engineering-description">@PersianDateService.FormatDateTime(doc.UploadedAtUtc.ToLocalTime())</small>
                     </td>
                     <td>
-                        <form method="post" action="/EngineeringDocuments/Publish" class="inline-form" data-publish-title="@doc.Title">
-                            @Html.AntiForgeryToken()
-                            <input type="hidden" name="id" value="@doc.Id" />
-                            <button class="btn btn-main btn-sm" type="submit">انتشار مستند</button>
-                        </form>
+                        <div class="engineering-row-actions">
+                            <a class="btn btn-outline btn-sm" href="/EngineeringDocuments/PublishDetails/@doc.Id">مشاهده اطلاعات</a>
+                            <a class="btn btn-outline btn-sm" href="/EngineeringDocuments/PreviewPendingDocument/@doc.Id" target="_blank" rel="noopener">پیش‌نمایش فایل</a>
+                            <form method="post" action="/EngineeringDocuments/Publish" class="inline-form" data-publish-title="@doc.Title">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@doc.Id" />
+                                <button class="btn btn-main btn-sm" type="submit">انتشار مستند</button>
+                            </form>
+                        </div>
                     </td>
                 </tr>
             }

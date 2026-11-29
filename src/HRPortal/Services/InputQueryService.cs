@@ -7,9 +7,106 @@ using System.Text.RegularExpressions;
 namespace HRPortal.Services;
 
 public sealed record InputQueryResult(bool Success, string? Value, string ErrorMessage);
+public sealed record InputQueryLookupItem(string Code, string Title);
+public sealed record InputQueryLookupResult(bool Success, List<InputQueryLookupItem> Items, string ErrorMessage);
 
 public class InputQueryService(HRPortalDbContext db, ReportCredentialProtector credentialProtector)
 {
+
+    /// <summary>
+    /// Executes a configured read-only lookup query that returns two columns:
+    /// Code and Title. No application parameters are supplied to catalog lookups.
+    /// </summary>
+    public async Task<InputQueryLookupResult> ExecuteLookupAsync(string title, int maxRows = 50000)
+    {
+        var query = await db.InputQueries.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Title == title && x.Enabled);
+        if (query is null)
+            return new(false, [], $"کوئری فعال با عنوان دقیقاً «{title}» در بخش کوئری‌های ورودی ثبت نشده است.");
+
+        if (!IsReadOnlyQuery(query.SqlText))
+            return new(false, [], $"متن کوئری «{title}» فقط باید یک SELECT یا CTE خواندنی باشد.");
+
+        try
+        {
+            var builder = new SqlConnectionStringBuilder
+            {
+                DataSource = query.ServerInstance.Trim(),
+                InitialCatalog = query.DatabaseName.Trim(),
+                Encrypt = query.Encrypt,
+                TrustServerCertificate = query.TrustServerCertificate,
+                ConnectTimeout = 15,
+                ApplicationName = "HRPortal-InputQuery-Lookup"
+            };
+
+            var mode = (query.AuthenticationMode ?? "sql").Trim().ToLowerInvariant();
+            if (mode is "windows" or "integrated")
+            {
+                builder.IntegratedSecurity = true;
+            }
+            else
+            {
+                var password = credentialProtector.Unprotect(query.PasswordProtected);
+                if (string.IsNullOrWhiteSpace(query.Username) || string.IsNullOrEmpty(password))
+                    return new(false, [], $"اطلاعات کاربری SQL برای کوئری «{title}» کامل نیست.");
+                builder.UserID = query.Username.Trim();
+                builder.Password = password;
+                builder.IntegratedSecurity = false;
+            }
+
+            await using var connection = new SqlConnection(builder.ConnectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = query.SqlText.Trim();
+            command.CommandType = System.Data.CommandType.Text;
+            command.CommandTimeout = Math.Clamp(query.CommandTimeoutSeconds, 5, 300);
+
+            await using var reader = await command.ExecuteReaderAsync();
+            int codeOrdinal;
+            int titleOrdinal;
+            try
+            {
+                codeOrdinal = reader.GetOrdinal("Code");
+                titleOrdinal = reader.GetOrdinal("Title");
+            }
+            catch (IndexOutOfRangeException)
+            {
+                return new(false, [], $"کوئری «{title}» باید دو ستون با نام‌های خروجی Code و Title برگرداند.");
+            }
+
+            var items = new List<InputQueryLookupItem>();
+            var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var readCount = 0;
+            while (await reader.ReadAsync())
+            {
+                readCount++;
+                if (readCount > maxRows)
+                    return new(false, [], $"تعداد نتایج کوئری «{title}» بیش از سقف مجاز {maxRows:N0} رکورد است.");
+
+                var code = reader.IsDBNull(codeOrdinal)
+                    ? ""
+                    : Convert.ToString(reader.GetValue(codeOrdinal), System.Globalization.CultureInfo.InvariantCulture)?.Trim() ?? "";
+                var itemTitle = reader.IsDBNull(titleOrdinal)
+                    ? ""
+                    : Convert.ToString(reader.GetValue(titleOrdinal), System.Globalization.CultureInfo.InvariantCulture)?.Trim() ?? "";
+                if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(itemTitle) || !seenCodes.Add(code))
+                    continue;
+
+                items.Add(new InputQueryLookupItem(code, itemTitle));
+            }
+
+            return new(true, items, "");
+        }
+        catch (SqlException ex)
+        {
+            return new(false, [], $"اجرای کوئری «{title}» ناموفق بود: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            return new(false, [], $"خطا در اجرای کوئری «{title}»: {ex.Message}");
+        }
+    }
+
     public async Task<InputQueryResult> ExecutePersonnelOrderAsync(string personnelNumber)
     {
         var normalizedPersonnelNumber = personnelNumber?.Trim() ?? "";

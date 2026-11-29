@@ -130,3 +130,55 @@ public sealed class EngineeringDocumentPublishViewModel
     public int TotalCount { get; set; }
     public int PageCount { get; set; }
 }
+
+
+public sealed class EngineeringDocumentVersionHistoryItem
+{
+    public int Id { get; set; }
+    public int VersionNumber { get; set; }
+    public string OriginalFileName { get; set; } = "";
+    public long FileSize { get; set; }
+    public DateTime UploadedAtUtc { get; set; }
+    public string UploadedByName { get; set; } = "";
+    public string UploadedByPersonnelNumber { get; set; } = "";
+    public string ChangeNote { get; set; } = "";
+    public bool IsCurrent { get; set; }
+}
+
+public sealed class EngineeringDocumentVersionHistoryViewModel
+{
+    public int DocumentId { get; set; }
+    public string Title { get; set; } = "";
+    public string TypeTitle { get; set; } = "";
+    public string NodeTitle { get; set; } = "";
+    public string DocumentNumber { get; set; } = "";
+    public string RevisionLabel { get; set; } = "";
+    public string RelatedProductCode { get; set; } = "";
+    public string RelatedProductTitle { get; set; } = "";
+    public DateTime? PublishDate { get; set; }
+    public bool IsPublished { get; set; }
+    public List<EngineeringDocumentVersionHistoryItem> Versions { get; set; } = [];
+}
+
+public sealed class EngineeringDocumentPublishDetailsViewModel
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "";
+    public string TypeTitle { get; set; } = "";
+    public string NodeTitle { get; set; } = "";
+    public string DocumentNumber { get; set; } = "";
+    public string RevisionLabel { get; set; } = "";
+    public string RelatedProductCode { get; set; } = "";
+    public string RelatedProductTitle { get; set; } = "";
+    public DateTime? EffectiveDate { get; set; }
+    public string Keywords { get; set; } = "";
+    public string Description { get; set; } = "";
+    public bool HasBeenPublished { get; set; }
+    public int VersionNumber { get; set; }
+    public string OriginalFileName { get; set; } = "";
+    public long FileSize { get; set; }
+    public DateTime UploadedAtUtc { get; set; }
+    public string UploadedByName { get; set; } = "";
+    public string UploadedByPersonnelNumber { get; set; } = "";
+    public string ChangeNote { get; set; } = "";
+}

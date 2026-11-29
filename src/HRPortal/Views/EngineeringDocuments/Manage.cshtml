@@ -52,7 +52,7 @@
         <div id="nodeDocumentsEmpty" class="empty engineering-doc-empty">هنوز گره‌ای انتخاب نشده است.</div>
         <div class="table-wrap" id="nodeDocumentsWrap" hidden>
             <table class="engineering-doc-table">
-                <thead><tr><th>عنوان مستند</th><th>نوع</th><th>شماره / بازنگری</th><th>تاریخ انتشار</th><th>نسخه جاری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>عنوان مستند</th><th>نوع</th><th>محصول / قطعه مرتبط</th><th>شماره / بازنگری</th><th>تاریخ انتشار</th><th>نسخه جاری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
                 <tbody id="nodeDocumentsBody"></tbody>
             </table>
         </div>
@@ -104,6 +104,14 @@
                             <option value="@type.Id">@type.Title</option>
                         }
                     </select>
+                </label>
+                <label class="wide">محصول / قطعه مرتبط
+                    <div class="engineering-product-picker">
+                        <input type="search" id="relatedProductSearch" autocomplete="off" placeholder="برای جستجو، کد یا عنوان محصول را وارد کنید..." aria-autocomplete="list" aria-expanded="false" aria-controls="relatedProductOptions" />
+                        <input type="hidden" name="relatedProductCode" id="relatedProductCode" />
+                        <div id="relatedProductOptions" class="engineering-product-options hidden" role="listbox"></div>
+                    </div>
+                    <small id="relatedProductHint" class="muted">انتخاب محصول اختیاری است؛ فهرست از کوئری فعال «لیست کالاها» دریافت می‌شود.</small>
                 </label>
                 <label>شماره مستند / نقشه
                     <input name="documentNumber" id="documentNumber" maxlength="100" placeholder="مثلاً DWG-1001" />
@@ -362,6 +370,7 @@
             [
                 doc.title,
                 doc.typeTitle,
+                doc.relatedProductCode ? doc.relatedProductCode + " — " + (doc.relatedProductTitle || "") : "—",
                 (doc.documentNumber || "—") + " / " + (doc.revisionLabel || "—"),
                 doc.isPublished ? (doc.publishDate || "—") : "—",
                 "نسخه " + doc.versionNumber,
@@ -485,6 +494,13 @@
         $("saveDocumentButton").textContent = doc ? "ثبت نسخه جدید" : "ثبت مستند و فایل";
         $("documentTitle").value = doc ? doc.title : "";
         $("documentTypeId").value = doc ? String(doc.typeId) : "";
+        $("relatedProductCode").value = doc ? (doc.relatedProductCode || "") : "";
+        $("relatedProductSearch").value = doc && doc.relatedProductCode
+            ? doc.relatedProductCode + " — " + (doc.relatedProductTitle || "")
+            : "";
+        $("relatedProductHint").textContent = "انتخاب محصول اختیاری است؛ فهرست از کوئری فعال «لیست کالاها» دریافت می‌شود.";
+        $("relatedProductOptions").classList.add("hidden");
+        $("relatedProductSearch").setAttribute("aria-expanded", "false");
         $("documentNumber").value = doc ? doc.documentNumber : "";
         $("documentRevision").value = doc ? doc.revisionLabel : "";
         $("documentEffectiveDate").value = doc ? doc.effectiveDate : "";
@@ -494,6 +510,95 @@
         $("documentFile").value = "";
         $("engineeringDocumentModal").classList.remove("hidden");
     }
+
+    let productLookupItems = null;
+    let productLookupPromise = null;
+
+    async function loadProductLookup() {
+        if (productLookupItems) return productLookupItems;
+        if (!productLookupPromise) {
+            productLookupPromise = fetch("/EngineeringDocuments/ProductLookup", {credentials:"same-origin", cache:"no-store"})
+                .then(async response => {
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok || !result.success)
+                        throw new Error(result.message || "دریافت فهرست کالاها انجام نشد.");
+                    productLookupItems = Array.isArray(result.items) ? result.items : [];
+                    return productLookupItems;
+                })
+                .catch(error => {
+                    productLookupPromise = null;
+                    throw error;
+                });
+        }
+        return productLookupPromise;
+    }
+
+    function hideProductOptions() {
+        $("relatedProductOptions").classList.add("hidden");
+        $("relatedProductSearch").setAttribute("aria-expanded", "false");
+    }
+
+    function chooseRelatedProduct(item) {
+        $("relatedProductCode").value = item.code;
+        $("relatedProductSearch").value = item.code + " — " + item.title;
+        $("relatedProductHint").textContent = "محصول/قطعه انتخاب‌شده: " + item.title;
+        hideProductOptions();
+    }
+
+    function renderProductOptions(term) {
+        const host = $("relatedProductOptions");
+        host.innerHTML = "";
+        const normalized = (term || "").trim().toLocaleLowerCase();
+        const matches = (productLookupItems || []).filter(item =>
+            !normalized ||
+            String(item.code).toLocaleLowerCase().includes(normalized) ||
+            String(item.title).toLocaleLowerCase().includes(normalized));
+        const visible = matches.slice(0, 100);
+        if (!visible.length) {
+            host.appendChild(create("div", "engineering-product-empty", "محصول یا قطعه‌ای با این عبارت پیدا نشد."));
+        } else {
+            visible.forEach(item => {
+                const option = create("button", "engineering-product-option");
+                option.type = "button";
+                option.setAttribute("role", "option");
+                option.appendChild(create("strong", "", item.code));
+                option.appendChild(create("span", "", item.title));
+                option.addEventListener("click", () => chooseRelatedProduct(item));
+                host.appendChild(option);
+            });
+            if (matches.length > visible.length)
+                host.appendChild(create("div", "engineering-product-empty", "برای محدودکردن نتایج، عبارت دقیق‌تری وارد کنید."));
+        }
+        host.classList.remove("hidden");
+        $("relatedProductSearch").setAttribute("aria-expanded", "true");
+    }
+
+    $("relatedProductSearch").addEventListener("focus", async () => {
+        $("relatedProductHint").textContent = "در حال دریافت فهرست کالاها...";
+        try {
+            await loadProductLookup();
+            $("relatedProductHint").textContent = "برای جستجو بر اساس کد یا عنوان تایپ کنید.";
+            renderProductOptions($("relatedProductSearch").value);
+        } catch (error) {
+            $("relatedProductHint").textContent = error.message;
+            hideProductOptions();
+        }
+    });
+    $("relatedProductSearch").addEventListener("input", async () => {
+        $("relatedProductCode").value = "";
+        $("relatedProductHint").textContent = "در حال جستجو...";
+        try {
+            await loadProductLookup();
+            $("relatedProductHint").textContent = "یک محصول یا قطعه را از فهرست انتخاب کنید.";
+            renderProductOptions($("relatedProductSearch").value);
+        } catch (error) {
+            $("relatedProductHint").textContent = error.message;
+            hideProductOptions();
+        }
+    });
+    document.addEventListener("click", event => {
+        if (!event.target.closest(".engineering-product-picker")) hideProductOptions();
+    });
 
     $("addNodeButton").addEventListener("click",() => openNodeModal("create",selectedNodeId || "root"));
     $("uploadDocumentButton").addEventListener("click",() => openDocumentModal(null));

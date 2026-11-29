@@ -1,0 +1,102 @@
+@model HRPortal.Models.EngineeringDocumentVersionHistoryViewModel
+@using HRPortal.Services
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "سوابق نسخه‌های مستند مهندسی";
+    var canManage = User.HasClaim("IsAdmin", "1") || User.HasClaim("Permission", "EngineeringDocuments.Manage");
+    string FormatSize(long bytes) => bytes < 1024 ? bytes + " بایت"
+        : bytes < 1024 * 1024 ? (bytes / 1024d).ToString("N1") + " کیلوبایت"
+        : (bytes / (1024d * 1024d)).ToString("N2") + " مگابایت";
+}
+<link rel="stylesheet" href="@Url.Content("~/css/engineering-documents.css")" asp-append-version="true" />
+<div class="page-head">
+    <div>
+        <h1>سوابق نسخه‌های مستند مهندسی</h1>
+        <p>نسخه‌های ثبت‌شده برای یک مستند مستقل از نسخه جاری نگهداری می‌شوند.</p>
+    </div>
+    <div class="actions">
+        @if (canManage)
+        {
+            <a class="btn btn-outline" href="/EngineeringDocuments/Manage">مدیریت مستندات</a>
+        }
+        else
+        {
+            <a class="btn btn-outline" href="/EngineeringDocuments/Index">بازگشت به مستندات منتشرشده</a>
+        }
+    </div>
+</div>
+
+<section class="card engineering-details-card">
+    <div class="section-head">
+        <div>
+            <h3>@Model.Title</h3>
+            <span class="muted">@Model.TypeTitle · @Model.NodeTitle</span>
+        </div>
+        <span class="engineering-state @(Model.IsPublished ? "active" : "inactive")">@(Model.IsPublished ? "منتشرشده" : "در انتظار انتشار")</span>
+    </div>
+    <div class="engineering-details-grid">
+        <div><span>شماره مستند</span><strong>@(string.IsNullOrWhiteSpace(Model.DocumentNumber) ? "—" : Model.DocumentNumber)</strong></div>
+        <div><span>بازنگری</span><strong>@(string.IsNullOrWhiteSpace(Model.RevisionLabel) ? "—" : Model.RevisionLabel)</strong></div>
+        <div><span>محصول / قطعه مرتبط</span><strong>@(string.IsNullOrWhiteSpace(Model.RelatedProductCode) ? "—" : Model.RelatedProductCode + " — " + Model.RelatedProductTitle)</strong></div>
+        <div><span>تاریخ انتشار فعلی</span><strong>@(Model.PublishDate.HasValue ? PersianDateService.Format(Model.PublishDate.Value) : "—")</strong></div>
+    </div>
+</section>
+
+<section class="card">
+    <div class="section-head">
+        <div><h3>تاریخچه نسخه‌ها</h3><span class="muted">هر نسخه از فایل اصلی خود پیش‌نمایش تصویری واترمارک‌دار دارد.</span></div>
+        <span class="engineering-result-count">@Model.Versions.Count نسخه</span>
+    </div>
+    <div class="table-wrap">
+        <table class="engineering-doc-table">
+            <thead>
+                <tr>
+                    <th>نسخه</th>
+                    <th>نام فایل</th>
+                    <th>حجم</th>
+                    <th>بارگذاری‌کننده</th>
+                    <th>تاریخ بارگذاری</th>
+                    <th>یادداشت تغییرات</th>
+                    <th>وضعیت</th>
+                    <th>عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var version in Model.Versions)
+            {
+                <tr>
+                    <td><span class="engineering-version">V@version.VersionNumber</span></td>
+                    <td>@version.OriginalFileName</td>
+                    <td>@FormatSize(version.FileSize)</td>
+                    <td>
+                        <strong>@(string.IsNullOrWhiteSpace(version.UploadedByName) ? "—" : version.UploadedByName)</strong>
+                        @if (!string.IsNullOrWhiteSpace(version.UploadedByPersonnelNumber))
+                        {
+                            <small class="engineering-description">@version.UploadedByPersonnelNumber</small>
+                        }
+                    </td>
+                    <td>@PersianDateService.FormatDateTime(version.UploadedAtUtc.ToLocalTime())</td>
+                    <td>@(string.IsNullOrWhiteSpace(version.ChangeNote) ? "—" : version.ChangeNote)</td>
+                    <td>
+                        @if (version.IsCurrent)
+                        {
+                            <span class="engineering-state active">نسخه جاری</span>
+                        }
+                        else
+                        {
+                            <span class="engineering-state inactive">نسخه پیشین</span>
+                        }
+                    </td>
+                    <td>
+                        <a class="btn btn-main btn-sm" href="/EngineeringDocuments/ViewVersion/@Model.DocumentId?versionId=@version.Id" target="_blank" rel="noopener">مشاهده تصویر واترمارک‌دار</a>
+                    </td>
+                </tr>
+            }
+            @if (Model.Versions.Count == 0)
+            {
+                <tr><td colspan="8" class="empty">برای این مستند نسخه‌ای ثبت نشده است.</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</section>

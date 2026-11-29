@@ -64,3 +64,14 @@
 .engineering-product-option strong{min-width:110px;color:#173b60;font-variant-numeric:tabular-nums}
 .engineering-product-option span{flex:1}
 .engineering-product-empty{padding:11px;color:#64748b;font-size:.84rem;text-align:center}
+
+/* Read-only document review/history layouts. */
+.engineering-details-card{overflow:hidden}
+.engineering-details-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.engineering-details-grid>div{min-width:0;padding:12px 14px;border:1px solid #e2e8f0;border-radius:10px;background:#fbfcfe;display:flex;flex-direction:column;gap:7px}
+.engineering-details-grid>div.wide{grid-column:1/-1}
+.engineering-details-grid span{font-size:.78rem;color:#64748b}
+.engineering-details-grid strong,.engineering-details-grid p{margin:0;color:#172b45;font-size:.9rem;line-height:1.9;overflow-wrap:anywhere}
+#relatedProductField[hidden]{display:none!important}
+@media(max-width:900px){.engineering-details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.engineering-details-grid{grid-template-columns:1fr}.engineering-details-grid>div.wide{grid-column:auto}}

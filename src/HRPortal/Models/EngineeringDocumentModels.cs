@@ -34,6 +34,8 @@ public sealed class EngineeringDocument
     public string Title { get; set; } = "";
     public string DocumentNumber { get; set; } = "";
     public string RevisionLabel { get; set; } = "";
+    public string RelatedProductCode { get; set; } = "";
+    public string RelatedProductTitle { get; set; } = "";
     public DateTime? PublishDate { get; set; }
     public DateTime? EffectiveDate { get; set; }
     public string Keywords { get; set; } = "";

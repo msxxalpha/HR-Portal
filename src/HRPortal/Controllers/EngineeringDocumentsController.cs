@@ -16,6 +16,7 @@ public sealed class EngineeringDocumentsController(
     EngineeringDocumentFileStore fileStore,
     EngineeringDocumentImageStore imageStore,
     IAntiforgery antiforgery,
+    InputQueryService inputQueries,
     AuditService audit) : Controller
 {
     [HttpGet, Authorize(Policy = "EngineeringDocuments.Manage")]
@@ -59,6 +60,8 @@ public sealed class EngineeringDocumentsController(
                 TypeTitle = x.Type.Title,
                 x.DocumentNumber,
                 x.RevisionLabel,
+                x.RelatedProductCode,
+                x.RelatedProductTitle,
                 x.Keywords,
                 x.Description,
                 x.PublishDate,
@@ -74,7 +77,8 @@ public sealed class EngineeringDocumentsController(
 
         return Json(rows.Select(x => new
         {
-            x.Id, x.Title, x.TypeId, x.TypeTitle, x.DocumentNumber, x.RevisionLabel, x.Keywords, x.Description,
+            x.Id, x.Title, x.TypeId, x.TypeTitle, x.DocumentNumber, x.RevisionLabel,
+            x.RelatedProductCode, x.RelatedProductTitle, x.Keywords, x.Description,
             publishDate = x.PublishDate.HasValue ? PersianDateService.Format(x.PublishDate.Value) : "—",
             effectiveDate = x.EffectiveDate.HasValue ? PersianDateService.Format(x.EffectiveDate.Value) : "",
             x.IsActive, x.IsPublished, x.HasBeenPublished, x.VersionNumber,
@@ -265,11 +269,27 @@ public sealed class EngineeringDocumentsController(
         return RedirectToAction(nameof(BasicInfo));
     }
 
+    [HttpGet, Authorize(Policy = "EngineeringDocuments.Manage")]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public async Task<IActionResult> ProductLookup()
+    {
+        var result = await inputQueries.ExecuteLookupAsync("لیست کالاها");
+        if (!result.Success)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { success = false, message = result.ErrorMessage });
+
+        return Json(new
+        {
+            success = true,
+            items = result.Items.Select(x => new { code = x.Code, title = x.Title })
+        });
+    }
+
     [HttpPost, Authorize(Policy = "EngineeringDocuments.Manage"), ValidateAntiForgeryToken, RequestSizeLimit(40_000_000)]
     public async Task<IActionResult> Upload(
         int nodeId, int documentId, int typeId, string title,
         string? effectiveDate, string? documentNumber, string? revisionLabel,
-        string? keywords, string? description, string? changeNote, IFormFile? file)
+        string? relatedProductCode, string? keywords, string? description, string? changeNote, IFormFile? file)
     {
         title = (title ?? "").Trim();
         if (title.Length is < 1 or > 250)
@@ -285,11 +305,12 @@ public sealed class EngineeringDocumentsController(
 
         documentNumber = (documentNumber ?? "").Trim();
         revisionLabel = (revisionLabel ?? "").Trim();
+        relatedProductCode = (relatedProductCode ?? "").Trim();
         keywords = (keywords ?? "").Trim();
         description = (description ?? "").Trim();
         changeNote = (changeNote ?? "").Trim();
-        if (documentNumber.Length > 100 || revisionLabel.Length > 50 || keywords.Length > 500 ||
-            description.Length > 2000 || changeNote.Length > 500)
+        if (documentNumber.Length > 100 || revisionLabel.Length > 50 || relatedProductCode.Length > 100 ||
+            keywords.Length > 500 || description.Length > 2000 || changeNote.Length > 500)
             return UploadError(nodeId, "طول یکی از فیلدهای شماره، بازنگری، کلیدواژه، شرح یا یادداشت نسخه بیش از حد مجاز است.");
 
         var node = await db.EngineeringDocumentNodes.FirstOrDefaultAsync(x => x.Id == nodeId && x.IsActive);
@@ -306,6 +327,31 @@ public sealed class EngineeringDocumentsController(
         {
             document = await db.EngineeringDocuments.FirstOrDefaultAsync(x => x.Id == documentId && x.NodeId == nodeId);
             if (document is null) return UploadError(nodeId, "مستند انتخاب‌شده متعلق به این گره نیست یا پیدا نشد.");
+        }
+
+        var relatedProductTitle = "";
+        if (!string.IsNullOrWhiteSpace(relatedProductCode))
+        {
+            if (document is not null &&
+                string.Equals(document.RelatedProductCode, relatedProductCode, StringComparison.OrdinalIgnoreCase))
+            {
+                // Keep the saved display snapshot when a catalog item has since
+                // been removed from the source lookup query.
+                relatedProductTitle = document.RelatedProductTitle;
+            }
+            else
+            {
+                var products = await inputQueries.ExecuteLookupAsync("لیست کالاها");
+                if (!products.Success)
+                    return UploadError(nodeId, "اعتبارسنجی محصول/قطعه انجام نشد: " + products.ErrorMessage);
+
+                var selectedProduct = products.Items.FirstOrDefault(x =>
+                    string.Equals(x.Code, relatedProductCode, StringComparison.OrdinalIgnoreCase));
+                if (selectedProduct is null)
+                    return UploadError(nodeId, "محصول/قطعه انتخاب‌شده در فهرست فعال کالاها وجود ندارد؛ دوباره آن را انتخاب کنید.");
+
+                relatedProductTitle = selectedProduct.Title;
+            }
         }
 
         byte[] pdfContent;
@@ -339,6 +385,8 @@ public sealed class EngineeringDocumentsController(
             document.Title = title;
             document.DocumentNumber = documentNumber;
             document.RevisionLabel = revisionLabel;
+            document.RelatedProductCode = relatedProductCode;
+            document.RelatedProductTitle = relatedProductTitle;
             document.PublishDate = null;
             document.IsPublished = false;
             document.EffectiveDate = parsedEffectiveDate;
@@ -386,7 +434,7 @@ public sealed class EngineeringDocumentsController(
             imageStore.DeleteForDocuments([document.Id]);
             var action = nextVersion > 1 ? "بارگذاری نسخه جدید مستند مهندسی" : "بارگذاری پیش‌نویس مستند مهندسی";
             await audit.WriteAsync(action, nameof(EngineeringDocument), document.Id.ToString(),
-                $"عنوان: {title} | نسخه جاری: {nextVersion} | فایل: {originalName} | نسخه‌های قبلی غیرفعال‌شده: {previousVersions.Count}");
+                $"عنوان: {title} | محصول/قطعه: {(string.IsNullOrWhiteSpace(relatedProductCode) ? "—" : relatedProductCode + " - " + relatedProductTitle)} | نسخه جاری: {nextVersion} | فایل: {originalName} | نسخه‌های قبلی غیرفعال‌شده: {previousVersions.Count}");
             TempData["Success"] = nextVersion > 1
                 ? "نسخه جدید ثبت شد؛ نسخه قبلی غیرفعال و مستند تا انتشار نسخه جدید از فهرست مشاهده خارج شد."
                 : "مستند با وضعیت «انتشار نیافته» ثبت شد و پس از انتشار در فهرست مشاهده قرار می‌گیرد.";

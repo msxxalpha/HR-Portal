@@ -48,6 +48,7 @@
     </div>
     <div class="form-actions">
         <a class="btn btn-outline" href="/EngineeringDocuments/PreviewPendingDocument/@Model.Id" target="_blank" rel="noopener">پیش‌نمایش تصویری فایل با واترمارک</a>
+        <a class="btn btn-outline" href="/EngineeringDocuments/VersionHistory/@Model.Id">مشاهده سوابق نسخه‌ها</a>
         <form method="post" action="/EngineeringDocuments/Publish" class="inline-form" data-publish-title="@Model.Title">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@Model.Id" />

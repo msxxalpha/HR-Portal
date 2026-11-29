@@ -112,7 +112,12 @@
                     <td>@PersianDateService.Format(doc.PublishDate)</td>
                     <td>@(doc.EffectiveDate.HasValue ? PersianDateService.Format(doc.EffectiveDate.Value) : "—")</td>
                     <td><span class="engineering-version">V@doc.VersionNumber</span></td>
-                    <td><a class="btn btn-main btn-sm" href="/EngineeringDocuments/ViewDocument/@doc.Id" target="_blank" rel="noopener">مشاهده تصویر</a></td>
+                    <td>
+                        <div class="engineering-row-actions">
+                            <a class="btn btn-main btn-sm" href="/EngineeringDocuments/ViewDocument/@doc.Id" target="_blank" rel="noopener">مشاهده تصویر</a>
+                            <a class="btn btn-outline btn-sm" href="/EngineeringDocuments/VersionHistory/@doc.Id" target="_blank" rel="noopener">سوابق نسخه‌ها</a>
+                        </div>
+                    </td>
                 </tr>
             }
             @if (Model.Documents.Count == 0)

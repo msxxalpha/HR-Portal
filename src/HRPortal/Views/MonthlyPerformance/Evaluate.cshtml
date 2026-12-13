@@ -34,14 +34,18 @@ else
 <div class="mp-table-wrap"><table class="mp-filter-table" id="mp-score-table">
 <thead><tr><th>کد</th><th>حوزه ارزیابی</th><th>متن سؤال</th><th>حداکثر</th><th>امتیاز تخصیصی</th><th>میزان کسر</th><th>توضیح</th></tr></thead>
 <tbody>
-@foreach(var s in Model.Scores){
+@for (var i = 0; i < Model.Scores.Count; i++) {
+var s = Model.Scores[i];
 <tr>
 <td><span class="mp-code">@s.Code</span></td><td>@s.Domain</td><td>@s.Title</td>
 <td class="mp-max">@s.MaxScore.ToString("N0")</td>
-<td>@if(Model.CanEdit){<input type="number" name="scores[@s.QuestionId]" min="0" max="@s.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="1" class="mp-score-input" value="@s.Score.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-max="@s.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />}
+<td>@if(Model.CanEdit){
+<input type="hidden" name="scores[@i].QuestionId" value="@s.QuestionId" />
+<input type="number" name="scores[@i].Score" min="0" max="@s.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="1" class="mp-score-input" value="@s.Score.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-max="@s.MaxScore.ToString(System.Globalization.CultureInfo.InvariantCulture)" required />
+}
 else { <strong>@s.Score.ToString("N0")</strong> }</td>
 <td class="mp-less">@(s.MaxScore-s.Score)</td>
-<td>@if(Model.CanEdit){<input name="notes[@s.QuestionId]" maxlength="1000" value="@s.Note" placeholder="توضیح کسر امتیاز..." />}
+<td>@if(Model.CanEdit){<input name="scores[@i].Note" maxlength="1000" value="@s.Note" placeholder="توضیح کسر امتیاز..." />}
 else {<span>@(s.Note ?? "—")</span>}</td>
 </tr>
 }

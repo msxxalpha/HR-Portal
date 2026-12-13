@@ -61,6 +61,15 @@ public class MonthlyPerformanceEvaluationVm
     public decimal MaxScore => Scores.Sum(x => x.MaxScore);
     public decimal TotalScore => Scores.Sum(x => x.Score);
 }
+public class MonthlyPerformanceScoreInput
+{
+    public int QuestionId { get; set; }
+    // Keep the submitted value as text so it can be parsed invariantly,
+    // independent of the server's Persian/English request culture.
+    public string? Score { get; set; }
+    public string? Note { get; set; }
+}
+
 public class MonthlyPerformanceScoreVm
 {
     public int QuestionId { get; set; }

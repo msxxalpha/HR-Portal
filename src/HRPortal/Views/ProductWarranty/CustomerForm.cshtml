@@ -10,8 +10,8 @@
         <form asp-action="SaveCustomer" method="post" class="pw-form-grid">
             @Html.AntiForgeryToken()
             <input asp-for="Customer.Id" type="hidden" />
-            <label>کد مشتری<input asp-for="Customer.CustomerCode" maxlength="40" /></label>
-            <label class="pw-field-wide">نام مشتری <b>*</b><input asp-for="Customer.Name" required maxlength="200" /></label>
+            <label>کد مشتری <b>*</b><input asp-for="Customer.CustomerCode" required maxlength="40" /></label>
+            <label class="pw-field-wide">عنوان / نام مشتری <b>*</b><input asp-for="Customer.Name" required maxlength="200" /></label>
             <label>نام رابط<input asp-for="Customer.ContactPerson" maxlength="100" /></label>
             <label>تلفن / موبایل<input asp-for="Customer.Phone" maxlength="40" /></label>
             <label>ایمیل<input asp-for="Customer.Email" type="email" maxlength="200" /></label>

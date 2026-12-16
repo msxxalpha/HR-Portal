@@ -24,8 +24,11 @@
         <article class="pw-kpi"><span>محصولات فعال</span><strong>@Model.ProductCount.ToString("N0")</strong><small>کدهای قابل شناسایی از QR</small></article>
         <article class="pw-kpi"><span>شروع‌های ثبت‌شده گارانتی</span><strong>@Model.RegistrationCount.ToString("N0")</strong><small>QRهای یکتای تأییدشده</small></article>
         <article class="pw-kpi"><span>شروع گارانتی در ماه جاری</span><strong>@Model.ThisMonthCount.ToString("N0")</strong><small>بر مبنای تاریخ شمسی روز ثبت</small></article>
-        <article class="pw-kpi"><span>گارانتی معتبر</span><strong>@Model.ActiveWarrantyCount.ToString("N0")</strong><small>برای محصولات دارای مدت گارانتی تعریف‌شده</small></article>
+        <article class="pw-kpi"><span>گارانتی معتبر</span><strong>@Model.ActiveWarrantyCount.ToString("N0")</strong><small>در محدوده مدت گارانتی تعریف‌شده</small></article>
+        <article class="pw-kpi"><span>گارانتی منقضی‌شده</span><strong>@Model.ExpiredWarrantyCount.ToString("N0")</strong><small>مدت گارانتی سپری شده</small></article>
+        <article class="pw-kpi"><span>مدت گارانتی تعریف‌نشده</span><strong>@Model.WarrantyDurationUndefinedCount.ToString("N0")</strong><small>نیازمند تکمیل اطلاعات محصول</small></article>
         <article class="pw-kpi"><span>تعداد استعلام‌ها</span><strong>@Model.InquiryCount.ToString("N0")</strong><small>همراه با ثبت سوابق کاربری</small></article>
+        <article class="pw-kpi"><span>استعلام‌های ماه جاری</span><strong>@Model.ThisMonthInquiryCount.ToString("N0")</strong><small>بر اساس تاریخ شمسی درخواست</small></article>
     </section>
 
     <section class="pw-card">
@@ -45,6 +48,35 @@
             }
         </div>
     </section>
+
+    <div class="pw-grid-two pw-breakdown-grid">
+        <section class="pw-card">
+            <div class="pw-section-head"><div><h2>محصولات پرتکرار</h2><p>بیشترین تعداد QR ثبت‌شده در محموله‌های قطعی</p></div></div>
+            <div class="pw-breakdown-list">
+                @foreach (var item in Model.TopProducts)
+                {
+                    <div class="pw-breakdown-item">
+                        <div class="pw-breakdown-head"><div><strong>@item.Title</strong><small>@item.Subtitle</small></div><b>@item.Count.ToString("N0")</b></div>
+                        <div class="pw-breakdown-track"><span style="width:@item.Percent%"></span></div>
+                    </div>
+                }
+                @if (Model.TopProducts.Count == 0) { <div class="pw-empty-cell">داده‌ای برای تحلیل وجود ندارد.</div> }
+            </div>
+        </section>
+        <section class="pw-card">
+            <div class="pw-section-head"><div><h2>مشتریان برتر</h2><p>بر اساس تعداد محصولات دارای شروع گارانتی</p></div></div>
+            <div class="pw-breakdown-list">
+                @foreach (var item in Model.TopCustomers)
+                {
+                    <div class="pw-breakdown-item">
+                        <div class="pw-breakdown-head"><div><strong>@item.Title</strong><small>@item.Subtitle</small></div><b>@item.Count.ToString("N0")</b></div>
+                        <div class="pw-breakdown-track"><span style="width:@item.Percent%"></span></div>
+                    </div>
+                }
+                @if (Model.TopCustomers.Count == 0) { <div class="pw-empty-cell">داده‌ای برای تحلیل وجود ندارد.</div> }
+            </div>
+        </section>
+    </div>
 
     <div class="pw-grid-two">
         <section class="pw-card">

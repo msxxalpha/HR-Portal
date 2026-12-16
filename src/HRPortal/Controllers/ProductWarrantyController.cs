@@ -42,6 +42,18 @@ public class ProductWarrantyController(
     private static string HashQr(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim())));
 
+    private static string NormalizeDigits(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return value;
+        var chars = value.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            var digit = CharUnicodeInfo.GetDecimalDigitValue(chars[i]);
+            if (digit >= 0) chars[i] = (char)('0' + digit);
+        }
+        return new string(chars);
+    }
+
     private static string NormalizeHeader(string value) =>
         (value ?? "").Trim().Replace("ي", "ی", StringComparison.Ordinal)
             .Replace("ك", "ک", StringComparison.Ordinal)
@@ -83,21 +95,22 @@ public class ProductWarrantyController(
 
     private async Task<(WarrantyProduct Product, DateTime PackageDate)?> DecodeQrAsync(string qr)
     {
-        if (qr.Length < 6 || qr.Length > 2800 ||
-            !qr[..2].All(char.IsAsciiDigit) ||
-            !char.IsAsciiDigit(qr[2]) ||
-            !char.IsLetter(qr[3]) ||
-            !char.IsAsciiDigit(qr[4]) || !char.IsAsciiDigit(qr[5]))
+        var normalizedQr = NormalizeDigits(qr);
+        if (normalizedQr.Length < 6 || normalizedQr.Length > 2800 ||
+            !normalizedQr[..2].All(char.IsAsciiDigit) ||
+            !char.IsAsciiDigit(normalizedQr[2]) ||
+            !char.IsLetter(normalizedQr[3]) ||
+            !char.IsAsciiDigit(normalizedQr[4]) || !char.IsAsciiDigit(normalizedQr[5]))
             return null;
 
-        var productCode = qr[..2];
+        var productCode = normalizedQr[..2];
         var product = await db.ProductWarrantyProducts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Code == productCode && x.IsActive);
         if (product is null) return null;
 
-        var yearCode = qr.Substring(2, 1);
-        var monthCode = qr.Substring(3, 1).ToUpperInvariant();
-        var dayCode = qr.Substring(4, 2);
+        var yearCode = normalizedQr.Substring(2, 1);
+        var monthCode = normalizedQr.Substring(3, 1).ToUpperInvariant();
+        var dayCode = normalizedQr.Substring(4, 2);
 
         var mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
             .Where(x => x.IsActive &&
@@ -174,8 +187,10 @@ public class ProductWarrantyController(
         var currentMonthStart = calendar.ToDateTime(calendar.GetYear(today), calendar.GetMonth(today), 1, 0, 0, 0, 0);
         var trendStart = calendar.AddMonths(currentMonthStart, -11);
 
-        var startDates = await db.ProductWarrantyRegistrations.AsNoTracking()
-            .Where(x => x.WarrantyStartDate >= trendStart)
+        var confirmed = db.ProductWarrantyRegistrations.AsNoTracking()
+            .Where(x => x.Shipment.Status == WarrantyShipmentStatuses.Confirmed);
+
+        var startDates = await confirmed.Where(x => x.WarrantyStartDate >= trendStart)
             .Select(x => x.WarrantyStartDate).ToListAsync();
         var trendGroups = startDates.GroupBy(x => (calendar.GetYear(x), calendar.GetMonth(x)))
             .ToDictionary(g => g.Key, g => g.Count());
@@ -192,17 +207,28 @@ public class ProductWarrantyController(
             });
         }
 
-        var activeCandidates = await db.ProductWarrantyRegistrations.AsNoTracking()
+        var durationCandidates = await confirmed
             .Where(x => x.Product.WarrantyDurationDays.HasValue)
             .Select(x => new { x.WarrantyStartDate, Duration = x.Product.WarrantyDurationDays })
             .ToListAsync();
-        var activeCount = activeCandidates.Count(x =>
-        {
-            var elapsed = Math.Max(0, (today - x.WarrantyStartDate.Date).Days);
-            return elapsed <= x.Duration!.Value;
-        });
+        var activeCount = durationCandidates.Count(x =>
+            Math.Max(0, (today - x.WarrantyStartDate.Date).Days) <= x.Duration!.Value);
+        var expiredCount = durationCandidates.Count(x =>
+            Math.Max(0, (today - x.WarrantyStartDate.Date).Days) > x.Duration!.Value);
+        var undefinedDurationCount = await confirmed.CountAsync(x => !x.Product.WarrantyDurationDays.HasValue);
 
-        var recent = await db.ProductWarrantyRegistrations.AsNoTracking()
+        var productCounts = await confirmed
+            .GroupBy(x => new { x.ProductCodeSnapshot, x.ProductTitleSnapshot })
+            .Select(g => new { g.Key.ProductCodeSnapshot, g.Key.ProductTitleSnapshot, Count = g.Count() })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.ProductCodeSnapshot).Take(6).ToListAsync();
+        var customerCounts = await confirmed
+            .GroupBy(x => x.Shipment.Customer.Name)
+            .Select(g => new { Title = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Title).Take(6).ToListAsync();
+        var productMax = Math.Max(1, productCounts.Select(x => x.Count).DefaultIfEmpty(1).Max());
+        var customerMax = Math.Max(1, customerCounts.Select(x => x.Count).DefaultIfEmpty(1).Max());
+
+        var recent = await confirmed
             .Include(x => x.Product)
             .Include(x => x.Shipment).ThenInclude(x => x.Customer)
             .OrderByDescending(x => x.ScannedAtUtc).Take(12).ToListAsync();
@@ -214,11 +240,30 @@ public class ProductWarrantyController(
         {
             CustomerCount = await db.ProductWarrantyCustomers.CountAsync(x => x.IsActive),
             ProductCount = await db.ProductWarrantyProducts.CountAsync(x => x.IsActive),
-            RegistrationCount = await db.ProductWarrantyRegistrations.CountAsync(),
-            ThisMonthCount = await db.ProductWarrantyRegistrations.CountAsync(x => x.WarrantyStartDate >= currentMonthStart && x.WarrantyStartDate <= today),
+            RegistrationCount = await confirmed.CountAsync(),
+            ThisMonthCount = await confirmed.CountAsync(x =>
+                x.WarrantyStartDate >= currentMonthStart && x.WarrantyStartDate <= today),
             InquiryCount = await db.ProductWarrantyInquiryLogs.CountAsync(),
+            ThisMonthInquiryCount = await db.ProductWarrantyInquiryLogs.CountAsync(x =>
+                x.QueryDate >= currentMonthStart && x.QueryDate <= today),
             ActiveWarrantyCount = activeCount,
+            ExpiredWarrantyCount = expiredCount,
+            WarrantyDurationUndefinedCount = undefinedDurationCount,
             MonthlyTrend = monthly,
+            TopProducts = productCounts.Select(x => new WarrantyBreakdownVm
+            {
+                Title = x.ProductTitleSnapshot,
+                Subtitle = "کد محصول " + x.ProductCodeSnapshot,
+                Count = x.Count,
+                Percent = (int)Math.Round(x.Count * 100.0 / productMax)
+            }).ToList(),
+            TopCustomers = customerCounts.Select(x => new WarrantyBreakdownVm
+            {
+                Title = x.Title,
+                Subtitle = "تعداد محصولات دارای شروع گارانتی",
+                Count = x.Count,
+                Percent = (int)Math.Round(x.Count * 100.0 / customerMax)
+            }).ToList(),
             RecentRegistrations = recent.Select(x => new WarrantyRecentRegistrationVm
             {
                 Id = x.Id, ProductTitle = x.ProductTitleSnapshot, ProductCode = x.ProductCodeSnapshot,
@@ -305,8 +350,6 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
-    [RequestSizeLimit(10_000_000)]
-    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteCustomer(int id)
     {
         var item = await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Id == id);
@@ -329,6 +372,8 @@ public class ProductWarrantyController(
         return RedirectToAction(nameof(Customers));
     }
 
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> ImportCustomers(IFormFile? file)
     {
         if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -416,7 +461,7 @@ public class ProductWarrantyController(
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveProduct(WarrantyProduct input)
     {
-        input.Code = (input.Code ?? "").Trim();
+        input.Code = NormalizeDigits((input.Code ?? "").Trim());
         input.Title = (input.Title ?? "").Trim();
         if (input.Code.Length != 2 || !input.Code.All(char.IsAsciiDigit))
             ModelState.AddModelError("Code", "کد محصول باید دقیقاً دو رقم باشد.");
@@ -461,8 +506,6 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
-    [RequestSizeLimit(10_000_000)]
-    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteProduct(int id)
     {
         var item = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Id == id);
@@ -484,6 +527,8 @@ public class ProductWarrantyController(
         return RedirectToAction(nameof(Products));
     }
 
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(10_000_000)]
     public async Task<IActionResult> ImportProducts(IFormFile? file)
     {
         if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -509,7 +554,7 @@ public class ProductWarrantyController(
         var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
         for (var row = 2; row <= lastRow; row++)
         {
-            var code = Cell(ws, row, codeCol);
+            var code = NormalizeDigits(Cell(ws, row, codeCol));
             if (code.Length == 1 && char.IsAsciiDigit(code[0])) code = "0" + code;
             var title = Cell(ws, row, titleCol);
             if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(title)) continue;
@@ -519,7 +564,7 @@ public class ProductWarrantyController(
                 continue;
             }
             int? duration = null;
-            var durationText = Cell(ws, row, durationCol);
+            var durationText = NormalizeDigits(Cell(ws, row, durationCol));
             if (!string.IsNullOrWhiteSpace(durationText))
             {
                 if (!int.TryParse(durationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days <= 0)
@@ -572,7 +617,7 @@ public class ProductWarrantyController(
     public async Task<IActionResult> SaveCodeMap(WarrantyDateCodeMapping input)
     {
         input.CodeType = (input.CodeType ?? "").Trim();
-        input.EncodedCode = (input.EncodedCode ?? "").Trim().ToUpperInvariant();
+        input.EncodedCode = NormalizeDigits((input.EncodedCode ?? "").Trim()).ToUpperInvariant();
         input.Title = (input.Title ?? "").Trim();
         var expectedLength = input.CodeType switch
         {
@@ -667,10 +712,10 @@ public class ProductWarrantyController(
                 "روز" or "Day" => WarrantyDateCodeTypes.Day,
                 _ => ""
             };
-            var code = Cell(ws, row, codeCol).ToUpperInvariant();
+            var code = NormalizeDigits(Cell(ws, row, codeCol)).ToUpperInvariant();
             if ((rawType is "روز" or "Day") && code.Length == 1 && char.IsAsciiDigit(code[0])) code = "0" + code;
             if (string.IsNullOrWhiteSpace(rawType) && string.IsNullOrWhiteSpace(code)) continue;
-            if (!int.TryParse(Cell(ws, row, valueCol), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            if (!int.TryParse(NormalizeDigits(Cell(ws, row, valueCol)), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
             {
                 errors.Add("ردیف " + row + ": مقدار رمزگشایی عددی نیست.");
                 continue;
@@ -802,7 +847,8 @@ public class ProductWarrantyController(
 
         var hash = HashQr(qr);
         var protectedQr = QrProtector.Protect(qr);
-        var productCode = qr.Length >= 2 ? qr[..2] : "";
+        var normalizedQr = NormalizeDigits(qr);
+        var productCode = normalizedQr.Length >= 2 ? normalizedQr[..2] : "";
         var actor = await GetActorAsync();
 
         // Serializable isolation protects global QR uniqueness and shipment capacity
@@ -877,7 +923,8 @@ public class ProductWarrantyController(
             {
                 productCode = product.Code, productTitle = product.Title,
                 packageDate = PersianDateService.Format(registration.PackageDate),
-                warrantyStartDate = PersianDateService.Format(registration.WarrantyStartDate)
+                warrantyStartDate = PersianDateService.Format(registration.WarrantyStartDate),
+                scannedAt = PersianDateService.FormatDateTime(PersianDateService.ToTehran(registration.ScannedAtUtc))
             }
         });
     }
@@ -970,13 +1017,29 @@ public class ProductWarrantyController(
     public async Task<IActionResult> QueryQr(string? qrCode, string? returnReference, int? customerId)
     {
         var qr = (qrCode ?? "").Trim();
+        var actor = await GetActorAsync();
         if (qr.Length == 0 || qr.Length > 2800)
+        {
+            var invalidHash = HashQr(qr);
+            var invalidLog = new WarrantyInquiryLog
+            {
+                RegistrationId = null, CustomerId = null, QrHash = invalidHash,
+                QrProtected = QrProtector.Protect(qr), ReturnReference = (returnReference ?? "").Trim(),
+                ResultCode = "Invalid", QueryDate = NowIran().Date, QueriedAtUtc = DateTime.UtcNow,
+                Message = "کد QR خالی یا بیش از حد مجاز است.",
+                QueriedByEmployeeId = actor.EmployeeId, QueriedByName = actor.Name,
+                QueriedByUserName = actor.UserName, QueriedByPersonnelNumber = actor.PersonnelNumber
+            };
+            db.ProductWarrantyInquiryLogs.Add(invalidLog);
+            await db.SaveChangesAsync();
+            await audit.WriteAsync("استعلام نامعتبر QR گارانتی", "ProductWarrantyInquiryLog",
+                invalidLog.Id.ToString(), "Invalid");
             return Json(new { ok = false, message = "کد QR خالی یا بیش از حد مجاز است." });
+        }
 
         var hash = HashQr(qr);
         var protectedQr = QrProtector.Protect(qr);
         var today = NowIran().Date;
-        var actor = await GetActorAsync();
         var registration = await db.ProductWarrantyRegistrations.AsNoTracking()
             .Include(x => x.Product).Include(x => x.Shipment).ThenInclude(x => x.Customer)
             .FirstOrDefaultAsync(x => x.QrHash == hash &&

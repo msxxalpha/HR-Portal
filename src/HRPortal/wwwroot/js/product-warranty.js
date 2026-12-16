@@ -28,6 +28,7 @@
         }
 
         function render() {
+            rows = [...table.querySelectorAll("tbody tr")];
             const filtered = rows.filter(row => row.textContent.toLocaleLowerCase("fa").includes(query));
             const totalPages = paginate ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1;
             page = Math.min(page, totalPages - 1);
@@ -69,14 +70,17 @@
                 if (event.key === "Enter" || event.key === " ") { event.preventDefault(); sort(); }
             });
         });
+        table.addEventListener("pw:rowschanged", () => { page = 0; render(); });
         if (paginate) render();
     });
 
     const readerElement = document.querySelector("[data-pw-qr-reader]");
     const qrForm = document.querySelector("[data-pw-qr-form]");
-    if (!readerElement || !qrForm) return;
+    if (!qrForm) return;
 
-    const statusElement = document.getElementById(qrForm.dataset.pwMode === "query" ? "pw-query-status" : "pw-scan-status");
+    const hardwareInput = document.querySelector("[data-pw-qr-input]");
+    const mode = qrForm.dataset.pwMode;
+    const statusElement = document.getElementById(mode === "query" ? "pw-query-status" : "pw-scan-status");
     const startButton = document.getElementById("pw-start-camera");
     const stopButton = document.getElementById("pw-stop-camera");
     let scanner = null;
@@ -91,12 +95,16 @@
         statusElement.style.color = isError ? "#954640" : "#45637d";
     };
 
+    // QR payload layout: two-digit product code, one year digit,
+    // one encoded month letter, and a two-digit encoded day.
+    const hasWarrantyQrPrefix = value => /^\p{Nd}{3}\p{L}\p{Nd}{2}/u.test(value);
+
     const addRegistrationRow = item => {
         const tbody = document.getElementById("pw-registration-rows");
         if (!tbody) return;
         document.getElementById("pw-no-rows")?.remove();
         const row = document.createElement("tr");
-        const values = [tbody.rows.length + 1, item.productCode, item.productTitle, item.packageDate, item.warrantyStartDate, new Date().toLocaleTimeString("fa-IR")];
+        const values = [tbody.rows.length + 1, item.productCode, item.productTitle, item.packageDate, item.warrantyStartDate, item.scannedAt || "—"];
         values.forEach((value, index) => {
             const cell = document.createElement("td");
             cell.textContent = String(value ?? "");
@@ -104,6 +112,8 @@
             row.appendChild(cell);
         });
         tbody.appendChild(row);
+        const liveTable = tbody.closest("table");
+        liveTable?.dispatchEvent(new Event("pw:rowschanged"));
         const count = document.getElementById("pw-table-count");
         if (count) count.textContent = String(tbody.rows.length);
     };
@@ -115,10 +125,13 @@
         document.getElementById("pw-result-query-date").textContent = data.queryDate || "";
         document.getElementById("pw-result-title").textContent = data.found ? "نتیجه استعلام گارانتی" : "سابقه‌ای برای این QR پیدا نشد";
         document.getElementById("pw-result-message").textContent = data.message || "";
-        const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value == null || value === "" ? "—" : String(value); };
+        const set = (id, value) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = value == null || value === "" ? "—" : String(value);
+        };
         if (!data.found) {
             ["pw-result-product","pw-result-code","pw-result-start","pw-result-elapsed","pw-result-remaining","pw-result-customer","pw-result-shipment","pw-result-package","pw-result-duration"].forEach(id => set(id, "—"));
-            set("pw-result-validity", "هیچ ثبت معتبری برای این QR وجود ندارد.");
+            set("pw-result-validity", "هیچ ثبت قطعی برای این QR وجود ندارد.");
             return;
         }
         set("pw-result-product", data.productTitle);
@@ -139,9 +152,71 @@
         started = false;
     };
 
+    const processQr = async (decodedText, source) => {
+        const qr = String(decodedText || "").trim();
+        if (busy) return;
+        if (!hasWarrantyQrPrefix(qr)) {
+            setStatus("کد خوانده‌شده ساختار QR گارانتی را ندارد؛ فقط QR محصول با قالب تعریف‌شده پذیرفته می‌شود.", true);
+            if (source === "camera" && started) await stopScanner();
+            if (hardwareInput) {
+                hardwareInput.value = "";
+                if (source === "hardware") hardwareInput.focus();
+            }
+            return;
+        }
+
+        busy = true;
+        const restartCamera = started;
+        if (restartCamera) await stopScanner();
+        let shouldRestartCamera = restartCamera;
+
+        try {
+            const payload = new FormData(qrForm);
+            payload.set("qrCode", qr);
+            const response = await fetch(qrForm.action, {
+                method: "POST",
+                body: payload,
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            const data = await response.json();
+
+            if (!response.ok || data.ok === false) {
+                setStatus(data.message || "ثبت یا استعلام QR انجام نشد.", true);
+            } else if (mode === "scan") {
+                addRegistrationRow(data.item);
+                const count = document.getElementById("pw-registered-count");
+                if (count) count.textContent = String(data.count);
+                const progress = document.getElementById("pw-scan-progress");
+                if (progress) progress.style.width = Math.min(100, data.count * 100 / Math.max(1, data.expected)) + "%";
+                setStatus(data.message + " (" + data.count + " از " + data.expected + ")");
+                if (data.count >= data.expected) {
+                    setStatus("تعداد اعلامی محموله تکمیل شد؛ برای بازبینی به پیش‌نمایش بروید.");
+                    shouldRestartCamera = false;
+                }
+            } else {
+                showInquiryResult(data);
+                setStatus(data.found
+                    ? "نتیجه استعلام پیدا و ذخیره شد."
+                    : "سابقه شروع گارانتی پیدا نشد؛ نتیجه استعلام برای پیگیری ذخیره شد.", !data.found);
+            }
+        } catch (error) {
+            setStatus("ارتباط با سامانه یا ثبت نتیجه با خطا مواجه شد. دوباره تلاش کنید.", true);
+        } finally {
+            busy = false;
+            if (hardwareInput) {
+                hardwareInput.value = "";
+                if (source === "hardware") hardwareInput.focus();
+            }
+            if (shouldRestartCamera) window.setTimeout(startScanner, 700);
+        }
+    };
+
     const startScanner = async () => {
-        if (started || !window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
-            if (!window.Html5Qrcode) setStatus("کتابخانه اسکن QR بارگذاری نشد؛ اتصال اینترنت مرورگر را بررسی کنید.", true);
+        if (!readerElement) return;
+        if (started) return;
+        if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
+            setStatus("کتابخانه اسکن QR بارگذاری نشد؛ از بارکدخوان دستی QR-only استفاده کنید.", true);
             return;
         }
         try {
@@ -154,56 +229,35 @@
             await scanner.start(
                 { facingMode: "environment" },
                 { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
-                async decodedText => {
-                    if (busy) return;
-                    busy = true;
-                    await stopScanner();
-                    let restart = true;
-                    try {
-                        const payload = new FormData(qrForm);
-                        payload.set("qrCode", decodedText);
-                        const response = await fetch(qrForm.action, {
-                            method: "POST",
-                            body: payload,
-                            credentials: "same-origin",
-                            headers: { "Accept": "application/json" }
-                        });
-                        const data = await response.json();
-                        if (!response.ok || data.ok === false) {
-                            setStatus(data.message || "ثبت یا استعلام QR انجام نشد.", true);
-                        } else if (qrForm.dataset.pwMode === "scan") {
-                            addRegistrationRow(data.item);
-                            const count = document.getElementById("pw-registered-count");
-                            if (count) count.textContent = String(data.count);
-                            const progress = document.getElementById("pw-scan-progress");
-                            if (progress) progress.style.width = Math.min(100, data.count * 100 / Math.max(1, data.expected)) + "%";
-                            setStatus(data.message + " (" + data.count + " از " + data.expected + ")");
-                            if (data.count >= data.expected) {
-                                setStatus("تعداد اعلامی محموله تکمیل شد؛ برای بازبینی به پیش‌نمایش بروید.");
-                                restart = false;
-                            }
-                        } else {
-                            showInquiryResult(data);
-                            setStatus("نتیجه استعلام ثبت شد. هر درخواست در سوابق سامانه نگهداری می‌شود.");
-                        }
-                    } catch (error) {
-                        setStatus("ارتباط با سامانه یا ثبت نتیجه با خطا مواجه شد. دوباره تلاش کنید.", true);
-                    } finally {
-                        busy = false;
-                        if (restart) window.setTimeout(startScanner, 650);
-                    }
-                },
+                decodedText => { void processQr(decodedText, "camera"); },
                 () => { }
             );
             started = true;
-            setStatus("دوربین فعال است؛ QR محصول را داخل کادر اسکن قرار دهید.");
+            setStatus("دوربین فعال است؛ فقط QR Code محصول را داخل کادر اسکن قرار دهید.");
         } catch (error) {
-            setStatus("راه‌اندازی دوربین ممکن نشد. مجوز دوربین و استفاده از HTTPS را بررسی کنید.", true);
+            setStatus("راه‌اندازی دوربین ممکن نشد. مجوز دوربین و استفاده از HTTPS را بررسی کنید؛ می‌توانید از بارکدخوان دستی استفاده کنید.", true);
         }
     };
 
+    hardwareInput?.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            const value = hardwareInput.value;
+            void processQr(value, "hardware");
+        }
+    });
     startButton?.addEventListener("click", startScanner);
-    stopButton?.addEventListener("click", async () => { await stopScanner(); setStatus("دوربین متوقف شد."); });
-    if (window.Html5Qrcode) startScanner();
-    else setStatus("در حال آماده‌سازی اسکنر QR...", false);
+    stopButton?.addEventListener("click", async () => {
+        await stopScanner();
+        setStatus("دوربین متوقف شد؛ ورودی بارکدخوان دستی همچنان فعال است.");
+        hardwareInput?.focus();
+    });
+
+    if (readerElement) {
+        if (window.Html5Qrcode) void startScanner();
+        else setStatus("در حال آماده‌سازی اسکنر QR...", false);
+    } else {
+        hardwareInput?.focus();
+        setStatus("بارکدخوان دستی را متصل کنید و QR محصول را اسکن کنید.");
+    }
 })();

@@ -7,10 +7,22 @@ public class WarrantyDashboardVm
     public int RegistrationCount { get; set; }
     public int ThisMonthCount { get; set; }
     public int InquiryCount { get; set; }
+    public int ThisMonthInquiryCount { get; set; }
     public int ActiveWarrantyCount { get; set; }
+    public int ExpiredWarrantyCount { get; set; }
+    public int WarrantyDurationUndefinedCount { get; set; }
     public List<WarrantyMonthlyTrendVm> MonthlyTrend { get; set; } = [];
+    public List<WarrantyBreakdownVm> TopProducts { get; set; } = [];
+    public List<WarrantyBreakdownVm> TopCustomers { get; set; } = [];
     public List<WarrantyRecentRegistrationVm> RecentRegistrations { get; set; } = [];
     public List<WarrantyRecentShipmentVm> RecentShipments { get; set; } = [];
+}
+public class WarrantyBreakdownVm
+{
+    public string Title { get; set; } = "";
+    public string Subtitle { get; set; } = "";
+    public int Count { get; set; }
+    public int Percent { get; set; }
 }
 public class WarrantyMonthlyTrendVm
 {

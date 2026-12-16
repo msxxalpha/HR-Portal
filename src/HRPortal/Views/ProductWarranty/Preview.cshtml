@@ -25,7 +25,8 @@
     </section>
     <section class="pw-card">
         <div class="pw-section-head"><div><h2>فهرست محصولات شناسایی‌شده</h2><p>تاریخ شروع گارانتی برای هر ردیف در زمان اسکن ذخیره شده است.</p></div><span class="pw-chip">@Model.RegisteredCount ردیف</span></div>
-        <div class="pw-table-wrap"><table class="pw-filter-table"><thead><tr><th>ردیف</th><th>کد</th><th>محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان ثبت</th></tr></thead><tbody>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در کد یا عنوان محصولات..." /><span class="pw-muted">فهرست کامل اقلام محموله</span></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="25"><thead><tr><th>ردیف</th><th>کد</th><th>محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان ثبت</th></tr></thead><tbody>
         @for(var i=0;i<Model.Registrations.Count;i++){var r=Model.Registrations[i];<tr><td>@(i+1)</td><td class="pw-code">@r.ProductCode</td><td>@r.ProductTitle</td><td>@r.PackageDate</td><td>@r.WarrantyStartDate</td><td>@r.ScannedAt</td></tr>}
         @if(Model.Registrations.Count==0){<tr><td colspan="6" class="pw-empty-cell">هیچ QR معتبری ثبت نشده است.</td></tr>}
         </tbody></table></div>

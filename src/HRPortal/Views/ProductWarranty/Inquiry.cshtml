@@ -10,6 +10,11 @@
         <div class="pw-inquiry-main">
             <div class="pw-section-head"><div><h2>اسکن QR محصول</h2><p>اسکنر دوربین فقط QR Code را شناسایی می‌کند و فرمت بارکد میله‌ای فعال نیست.</p></div><span class="pw-chip">QR Only</span></div>
             <div id="pw-qr-reader" class="pw-qr-reader" data-pw-qr-reader></div>
+            <div class="pw-usb-scan">
+                <label for="pw-hardware-qr">ورود از بارکدخوان دستی USB</label>
+                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="QR را اسکن کنید؛ دستگاه پس از خواندن Enter بفرستد" />
+                <small>دستگاه باید روی QR-only تنظیم شود. کدهایی که ساختار QR گارانتی را نداشته باشند به استعلام ارسال نمی‌شوند.</small>
+            </div>
             <div class="pw-scan-status" id="pw-query-status" aria-live="polite">دوربین را روشن کرده و QR درج‌شده روی محصول را اسکن کنید.</div>
             <div class="pw-qr-controls"><button type="button" class="pw-btn pw-btn-primary" id="pw-start-camera">شروع دوربین</button><button type="button" class="pw-btn pw-btn-outline" id="pw-stop-camera">توقف دوربین</button></div>
             <form asp-action="QueryQr" method="post" data-pw-qr-form data-pw-mode="query">

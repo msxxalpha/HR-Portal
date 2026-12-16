@@ -112,3 +112,24 @@
 @media(max-width:900px){.pw-grid-two{grid-template-columns:1fr}.pw-scan-layout,.pw-inquiry-layout{grid-template-columns:1fr}.pw-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}.pw-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pw-trend{gap:5px}}
 @media(max-width:620px){.pw-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pw-form-grid{grid-template-columns:1fr}.pw-field-wide{grid-column:auto}.pw-shortcuts{grid-template-columns:1fr}.pw-hero{padding:20px}.pw-card{padding:13px}.pw-steps{gap:5px;padding:10px}.pw-steps i{width:15px}.pw-steps span{font-size:.64rem;gap:4px}.pw-steps span b{width:23px;height:23px}.pw-summary-grid{grid-template-columns:1fr 1fr}.pw-trend{overflow:auto;grid-template-columns:repeat(12,48px);justify-content:start}.pw-import-panel{grid-template-columns:1fr}.pw-import-panel form{grid-column:auto}.pw-footer-actions{align-items:stretch}.pw-footer-actions>*{width:100%}.pw-result-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{.pw-page-head a,.pw-hero-actions,.pw-toolbar,.pw-form-actions,.pw-footer-actions,.pw-shortcuts{display:none!important}.pw-card{box-shadow:none}}
+
+
+/* Analytical breakdown panels on the warranty dashboard */
+.pw-breakdown-grid{margin-top:0}
+.pw-breakdown-list{display:grid;gap:15px}
+.pw-breakdown-item{display:grid;gap:7px}
+.pw-breakdown-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pw-breakdown-head>div{min-width:0;display:grid;gap:3px}
+.pw-breakdown-head strong{font-size:.82rem;color:#2b4d69;overflow-wrap:anywhere}
+.pw-breakdown-head small{font-size:.68rem;color:#8999a7}
+.pw-breakdown-head>b{flex:none;color:#214f73;font-size:.86rem;font-variant-numeric:tabular-nums}
+.pw-breakdown-track{height:8px;background:#edf2f6;border-radius:20px;overflow:hidden}
+.pw-breakdown-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#4c94c1,#1b5079)}
+
+
+/* QR-only HID/USB handheld scanner input */
+.pw-usb-scan{display:grid;gap:6px;max-width:620px;margin:12px auto;padding:13px 15px;border:1px solid #dce6ee;border-radius:12px;background:#f8fbfd}
+.pw-usb-scan label{color:#31536f;font-size:.78rem;font-weight:900}
+.pw-usb-scan input{width:100%;border:1px solid #c5d5e2;border-radius:9px;padding:11px 12px;background:#fff;color:#1f3f5b;font:inherit;direction:ltr;text-align:left}
+.pw-usb-scan input:focus{outline:2px solid rgba(54,125,174,.22);border-color:#4b91bd}
+.pw-usb-scan small{color:#7b8e9f;font-size:.69rem;line-height:1.9}

@@ -152,6 +152,20 @@ BEGIN
     );
 END;
 
+IF EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name=N'CK_ProductWarrantyDateCodeMappings_Type'
+      AND definition NOT LIKE N'%DayCharacter%'
+)
+    ALTER TABLE dbo.ProductWarrantyDateCodeMappings DROP CONSTRAINT CK_ProductWarrantyDateCodeMappings_Type;
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE name=N'CK_ProductWarrantyDateCodeMappings_Type'
+)
+    ALTER TABLE dbo.ProductWarrantyDateCodeMappings
+    ADD CONSTRAINT CK_ProductWarrantyDateCodeMappings_Type
+    CHECK (CodeType IN (N'Year',N'Month',N'Day',N'DayCharacter',N'DayKey'));
+
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_ProductWarrantyCustomers_Code' AND object_id=OBJECT_ID(N'dbo.ProductWarrantyCustomers'))
     CREATE UNIQUE INDEX UX_ProductWarrantyCustomers_Code ON dbo.ProductWarrantyCustomers(CustomerCode) WHERE CustomerCode <> N'';
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_ProductWarrantyCustomers_Name' AND object_id=OBJECT_ID(N'dbo.ProductWarrantyCustomers'))

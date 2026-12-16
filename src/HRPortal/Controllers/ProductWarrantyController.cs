@@ -319,11 +319,30 @@ public class ProductWarrantyController(
         var input = model.Customer;
         input.Name = (input.Name ?? "").Trim();
         input.CustomerCode = (input.CustomerCode ?? "").Trim();
+        input.ContactPerson = (input.ContactPerson ?? "").Trim();
+        input.Phone = (input.Phone ?? "").Trim();
+        input.Email = (input.Email ?? "").Trim();
+        input.Address = (input.Address ?? "").Trim();
+        input.Notes = (input.Notes ?? "").Trim();
+
+        // These are the only two required customer fields. Ignore validation
+        // entries generated for optional fields by model metadata/browser input.
+        foreach (var optionalField in new[]
+        {
+            "Customer.ContactPerson", "Customer.Phone", "Customer.Email",
+            "Customer.Address", "Customer.Notes"
+        })
+            ModelState.Remove(optionalField);
+
+        if (input.CustomerCode.Length == 0)
+            ModelState.AddModelError("Customer.CustomerCode", "کد مشتری الزامی است.");
         if (input.Name.Length == 0)
-            ModelState.AddModelError("Customer.Name", "نام مشتری الزامی است.");
-        if (!string.IsNullOrWhiteSpace(input.CustomerCode) &&
+            ModelState.AddModelError("Customer.Name", "عنوان / نام مشتری الزامی است.");
+
+        if (input.CustomerCode.Length > 0 &&
             await db.ProductWarrantyCustomers.AnyAsync(x => x.Id != input.Id && x.CustomerCode == input.CustomerCode))
             ModelState.AddModelError("Customer.CustomerCode", "این کد مشتری قبلاً ثبت شده است.");
+
         if (!ModelState.IsValid)
             return View("CustomerForm", new WarrantyCustomerFormVm { Customer = input });
 
@@ -407,9 +426,9 @@ public class ProductWarrantyController(
         var emailCol = Header(ws, "ایمیل");
         var addressCol = Header(ws, "نشانی", "آدرس");
         var notesCol = Header(ws, "توضیحات", "یادداشت");
-        if (nameCol == 0)
+        if (nameCol == 0 || codeCol == 0)
         {
-            TempData["ImportMessage"] = "ستون «نام مشتری» در ردیف اول فایل پیدا نشد.";
+            TempData["ImportMessage"] = "ستون‌های «کد مشتری» و «نام مشتری» در ردیف اول فایل الزامی هستند.";
             return RedirectToAction(nameof(Customers));
         }
 
@@ -417,11 +436,15 @@ public class ProductWarrantyController(
         for (var row = 2; row <= lastRow; row++)
         {
             var name = Cell(ws, row, nameCol);
-            if (string.IsNullOrWhiteSpace(name)) continue;
             var code = Cell(ws, row, codeCol);
-            var item = !string.IsNullOrWhiteSpace(code)
-                ? await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.CustomerCode == code)
-                : await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Name == name);
+            if (string.IsNullOrWhiteSpace(name) && string.IsNullOrWhiteSpace(code)) continue;
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(code))
+            {
+                errors.Add("ردیف " + row + ": کد و نام مشتری هر دو الزامی هستند.");
+                continue;
+            }
+            var item = await db.ProductWarrantyCustomers
+                .FirstOrDefaultAsync(x => x.CustomerCode == code);
             if (item is null)
             {
                 item = new WarrantyCustomer { Name = name, CustomerCode = code, CreatedAtUtc = DateTime.UtcNow };

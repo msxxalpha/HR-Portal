@@ -861,8 +861,10 @@ public class ProductWarrantyController(
         // Serializable isolation protects global QR uniqueness and shipment capacity
         // from two concurrent scanner requests.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        var shipment = await db.ProductWarrantyShipments
+            .FromSqlInterpolated($"SELECT * FROM dbo.ProductWarrantyShipments WITH (UPDLOCK, HOLDLOCK) WHERE Id = {shipmentId}")
+            .AsNoTracking()
+            .FirstOrDefaultAsync();
         if (shipment is null)
             return Json(new { ok = false, message = "محموله موردنظر پیدا نشد." });
         if (shipment.Status != WarrantyShipmentStatuses.Draft)
@@ -965,8 +967,10 @@ public class ProductWarrantyController(
     public async Task<IActionResult> ConfirmShipment(int shipmentId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        var shipment = await db.ProductWarrantyShipments.Include(x => x.Registrations)
-            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        var shipment = await db.ProductWarrantyShipments
+            .FromSqlInterpolated($"SELECT * FROM dbo.ProductWarrantyShipments WITH (UPDLOCK, HOLDLOCK) WHERE Id = {shipmentId}")
+            .Include(x => x.Registrations)
+            .FirstOrDefaultAsync();
         if (shipment is null) return NotFound();
         if (shipment.Status != WarrantyShipmentStatuses.Draft)
         {

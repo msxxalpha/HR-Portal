@@ -127,12 +127,14 @@
 .pw-breakdown-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#4c94c1,#1b5079)}
 
 
-/* QR-only HID/USB handheld scanner input */
-.pw-usb-scan{display:grid;gap:6px;max-width:620px;margin:12px auto;padding:13px 15px;border:1px solid #dce6ee;border-radius:12px;background:#f8fbfd}
-.pw-usb-scan label{color:#31536f;font-size:.78rem;font-weight:900}
-.pw-usb-scan input{width:100%;border:1px solid #c5d5e2;border-radius:9px;padding:11px 12px;background:#fff;color:#1f3f5b;font:inherit;direction:ltr;text-align:left}
-.pw-usb-scan input:focus{outline:2px solid rgba(54,125,174,.22);border-color:#4b91bd}
-.pw-usb-scan small{color:#7b8e9f;font-size:.69rem;line-height:1.9}
+/* USB HID handheld QR scanner input */
+.pw-usb-scan{display:grid;gap:8px;max-width:680px;margin:14px auto;padding:16px;border:1px solid #cbdce8;border-radius:13px;background:linear-gradient(145deg,#f8fbfd,#f1f6fa);box-shadow:inset 0 1px 0 #fff}
+.pw-usb-scan label{color:#31536f;font-size:.8rem;font-weight:900}
+.pw-usb-scan input{width:100%;min-height:50px;border:2px solid #b9ccdb;border-radius:10px;padding:12px 14px;background:#fff;color:#1f3f5b;font:inherit;font-weight:800;direction:ltr;text-align:left;letter-spacing:.08em;box-shadow:0 2px 6px rgba(24,62,92,.04)}
+.pw-usb-scan input:focus{outline:3px solid rgba(54,125,174,.16);border-color:#4b91bd}
+.pw-usb-scan small{color:#72889a;font-size:.7rem;line-height:1.95}
+.pw-usb-scan[data-pw-hid-panel]{cursor:text}
+.pw-usb-scan[data-pw-hid-panel]:before{content:"";display:block;width:9px;height:9px;margin-bottom:-20px;margin-right:auto;border-radius:50%;background:#3f789f;box-shadow:0 0 0 4px #dceaf3}
 
 
 /* Keep the foreground of primary action links readable on their dark button background. */

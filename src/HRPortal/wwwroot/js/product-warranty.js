@@ -74,18 +74,17 @@
         if (paginate) render();
     });
 
-    const readerElement = document.querySelector("[data-pw-qr-reader]");
     const qrForm = document.querySelector("[data-pw-qr-form]");
     if (!qrForm) return;
 
     const hardwareInput = document.querySelector("[data-pw-qr-input]");
     const mode = qrForm.dataset.pwMode;
     const statusElement = document.getElementById(mode === "query" ? "pw-query-status" : "pw-scan-status");
-    const startButton = document.getElementById("pw-start-camera");
-    const stopButton = document.getElementById("pw-stop-camera");
-    let scanner = null;
+    const focusButton = document.getElementById("pw-focus-scanner");
     let busy = false;
-    let started = false;
+    const pendingQrs = [];
+    let fallbackBuffer = "";
+    let fallbackLastKeyAt = 0;
 
     const setStatus = (message, isError = false) => {
         if (!statusElement) return;
@@ -95,9 +94,16 @@
         statusElement.style.color = isError ? "#954640" : "#45637d";
     };
 
-    // QR payload layout: two-digit product code, one year digit,
-    // one encoded month letter, and a two-digit encoded day.
-    const hasWarrantyQrPrefix = value => /^\p{Nd}{3}\p{L}\p{Nd}{2}/u.test(value);
+    // The handheld reader must be configured as USB HID / keyboard wedge.
+    // Its rapid key stream is entered here and submitted by an Enter suffix.
+    const hasWarrantyQrPrefix = value => /^\p{Nd}{3}\p{L}\p{Nd}{2}/u.test(String(value || "").trim());
+    const focusHardwareInput = () => {
+        if (!hardwareInput || busy) return;
+        try { hardwareInput.focus({ preventScroll: true }); } catch { hardwareInput.focus(); }
+    };
+    const clearHardwareInput = () => {
+        if (hardwareInput) hardwareInput.value = "";
+    };
 
     const addRegistrationRow = item => {
         const tbody = document.getElementById("pw-registration-rows");
@@ -112,8 +118,7 @@
             row.appendChild(cell);
         });
         tbody.appendChild(row);
-        const liveTable = tbody.closest("table");
-        liveTable?.dispatchEvent(new Event("pw:rowschanged"));
+        tbody.closest("table")?.dispatchEvent(new Event("pw:rowschanged"));
         const count = document.getElementById("pw-table-count");
         if (count) count.textContent = String(tbody.rows.length);
     };
@@ -146,30 +151,23 @@
         set("pw-result-duration", data.warrantyDurationDays == null ? "تعریف نشده" : Number(data.warrantyDurationDays).toLocaleString("fa-IR") + " روز");
     };
 
-    const stopScanner = async () => {
-        if (!scanner || !started) return;
-        try { await scanner.stop(); } catch { }
-        started = false;
-    };
-
-    const processQr = async (decodedText, source) => {
+    const processQr = async (decodedText, source = "hardware") => {
         const qr = String(decodedText || "").trim();
-        if (busy) return;
+        if (!qr) return;
+        if (busy) {
+            if (source !== "fallback") pendingQrs.push({ qr, source });
+            clearHardwareInput();
+            return;
+        }
         if (!hasWarrantyQrPrefix(qr)) {
-            setStatus("کد خوانده‌شده ساختار QR گارانتی را ندارد؛ فقط QR محصول با قالب تعریف‌شده پذیرفته می‌شود.", true);
-            if (source === "camera" && started) await stopScanner();
-            if (hardwareInput) {
-                hardwareInput.value = "";
-                if (source === "hardware") hardwareInput.focus();
-            }
+            setStatus("کد خوانده‌شده قالب QR گارانتی را ندارد؛ بارکدهای میله‌ای یا کدهای نامرتبط پذیرفته نمی‌شوند.", true);
+            clearHardwareInput();
+            if (source !== "fallback") focusHardwareInput();
             return;
         }
 
         busy = true;
-        const restartCamera = started;
-        if (restartCamera) await stopScanner();
-        let shouldRestartCamera = restartCamera;
-
+        clearHardwareInput();
         try {
             const payload = new FormData(qrForm);
             payload.set("qrCode", qr);
@@ -190,74 +188,93 @@
                 const progress = document.getElementById("pw-scan-progress");
                 if (progress) progress.style.width = Math.min(100, data.count * 100 / Math.max(1, data.expected)) + "%";
                 setStatus(data.message + " (" + data.count + " از " + data.expected + ")");
-                if (data.count >= data.expected) {
+                if (data.count >= data.expected)
                     setStatus("تعداد اعلامی محموله تکمیل شد؛ برای بازبینی به پیش‌نمایش بروید.");
-                    shouldRestartCamera = false;
-                }
             } else {
                 showInquiryResult(data);
                 setStatus(data.found
                     ? "نتیجه استعلام پیدا و ذخیره شد."
                     : "سابقه شروع گارانتی پیدا نشد؛ نتیجه استعلام برای پیگیری ذخیره شد.", !data.found);
             }
-        } catch (error) {
-            setStatus("ارتباط با سامانه یا ثبت نتیجه با خطا مواجه شد. دوباره تلاش کنید.", true);
+        } catch {
+            setStatus("ارتباط با سامانه یا ثبت نتیجه با خطا مواجه شد. ورودی بارکدخوان را بررسی و دوباره اسکن کنید.", true);
         } finally {
             busy = false;
-            if (hardwareInput) {
-                hardwareInput.value = "";
-                if (source === "hardware") hardwareInput.focus();
-            }
-            if (shouldRestartCamera) window.setTimeout(startScanner, 700);
+            clearHardwareInput();
+            if (source !== "fallback") focusHardwareInput();
+            const next = pendingQrs.shift();
+            if (next) void processQr(next.qr, next.source);
         }
     };
 
-    const startScanner = async () => {
-        if (!readerElement) return;
-        if (started) return;
-        if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) {
-            setStatus("کتابخانه اسکن QR بارگذاری نشد؛ از بارکدخوان دستی QR-only استفاده کنید.", true);
-            return;
-        }
-        try {
-            if (!scanner) {
-                scanner = new Html5Qrcode(readerElement.id, {
-                    verbose: false,
-                    formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE]
-                });
-            }
-            await scanner.start(
-                { facingMode: "environment" },
-                { fps: 10, qrbox: { width: 250, height: 250 }, aspectRatio: 1.0 },
-                decodedText => { void processQr(decodedText, "camera"); },
-                () => { }
-            );
-            started = true;
-            setStatus("دوربین فعال است؛ فقط QR Code محصول را داخل کادر اسکن قرار دهید.");
-        } catch (error) {
-            setStatus("راه‌اندازی دوربین ممکن نشد. مجوز دوربین و استفاده از HTTPS را بررسی کنید؛ می‌توانید از بارکدخوان دستی استفاده کنید.", true);
-        }
+    const submitInputValue = () => {
+        const value = hardwareInput?.value || "";
+        if (!value.trim()) return;
+        void processQr(value, "hardware");
     };
 
     hardwareInput?.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
+        if (event.key === "Enter" || event.key === "Tab") {
+            if (!hardwareInput.value.trim()) return;
             event.preventDefault();
-            const value = hardwareInput.value;
-            void processQr(value, "hardware");
+            submitInputValue();
         }
     });
-    startButton?.addEventListener("click", startScanner);
-    stopButton?.addEventListener("click", async () => {
-        await stopScanner();
-        setStatus("دوربین متوقف شد؛ ورودی بارکدخوان دستی همچنان فعال است.");
-        hardwareInput?.focus();
-    });
 
-    if (readerElement) {
-        if (window.Html5Qrcode) void startScanner();
-        else setStatus("در حال آماده‌سازی اسکنر QR...", false);
-    } else {
-        hardwareInput?.focus();
-        setStatus("بارکدخوان دستی را متصل کنید و QR محصول را اسکن کنید.");
-    }
+    // Fallback for scanners that send their keyboard stream while the page body
+    // or a non-editable control has focus. Human typing into form fields is left alone.
+    const isEditableTarget = target => !!target?.closest?.(
+        'input, textarea, select, [contenteditable="true"], [role="textbox"]'
+    );
+    document.addEventListener("keydown", event => {
+        if (!hardwareInput || event.target === hardwareInput || isEditableTarget(event.target)) {
+            fallbackBuffer = "";
+            fallbackLastKeyAt = 0;
+            return;
+        }
+        if (event.ctrlKey || event.altKey || event.metaKey) {
+            fallbackBuffer = "";
+            fallbackLastKeyAt = 0;
+            return;
+        }
+
+        const now = event.timeStamp || Date.now();
+        if (event.key === "Enter" || event.key === "Tab") {
+            if (fallbackBuffer.length >= 6 && now - fallbackLastKeyAt <= 250) {
+                event.preventDefault();
+                const scanned = fallbackBuffer;
+                fallbackBuffer = "";
+                fallbackLastKeyAt = 0;
+                void processQr(scanned, "fallback");
+            } else {
+                fallbackBuffer = "";
+                fallbackLastKeyAt = 0;
+            }
+            return;
+        }
+
+        if (/^[A-Za-z0-9۰-۹٠-٩]$/.test(event.key)) {
+            if (fallbackLastKeyAt && now - fallbackLastKeyAt > 120)
+                fallbackBuffer = "";
+            fallbackBuffer += event.key;
+            fallbackLastKeyAt = now;
+            if (fallbackBuffer.length > 2800)
+                fallbackBuffer = fallbackBuffer.slice(-2800);
+            event.preventDefault();
+            event.stopPropagation();
+        } else if (event.key !== "Shift" && event.key !== "CapsLock") {
+            fallbackBuffer = "";
+            fallbackLastKeyAt = 0;
+        }
+    }, true);
+
+    focusButton?.addEventListener("click", focusHardwareInput);
+    window.addEventListener("focus", () => window.setTimeout(focusHardwareInput, 100));
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) window.setTimeout(focusHardwareInput, 100);
+    });
+    window.requestAnimationFrame(() => window.setTimeout(focusHardwareInput, 100));
+
+    setStatus("بارکدخوان USB آماده است؛ ورودی را فعال نگه دارید و هر QR را اسکن کنید.");
+
 })();

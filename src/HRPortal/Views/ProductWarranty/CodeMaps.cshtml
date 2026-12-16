@@ -14,8 +14,8 @@
             <button class="pw-btn pw-btn-primary" type="submit">ورود نگاشت‌ها</button>
         </form>
         <div class="pw-hint">
-            گروه ۱ به نگاشت سال شمسی و گروه ۲ به نگاشت ماه تبدیل می‌شود. داده‌های گروه ۳ (تبدیل کاراکتر به رقم) و گروه ۴ (جدول مکمل روز) نیز بدون تغییر در سامانه نگهداری می‌شوند.
-            تا زمانی که قاعده ترکیب این دو گروه برای استخراج روز از دو کاراکتر QR به‌طور قطعی مشخص نشده باشد، تاریخ روز حدس زده نمی‌شود و QR برای ثبت شروع گارانتی پذیرفته نخواهد شد.
+            طبق نمونه عملی QR، ساختار تاریخ به این صورت است: یک کاراکتر سال با استفاده از گروه ۱، یک حرف ماه با استفاده از گروه ۲ و دو رقم پایانی روز ماه به‌صورت مستقیم و بدون رمزگشایی.
+            گروه‌های ۳ و ۴ فایل اصلی نیز برای نگهداری و مراجعه در اطلاعات پایه ثبت می‌شوند، اما در رمزگشایی قالب فعلی QR دخالت ندارند.
         </div>
     </section>
     <section class="pw-card">
@@ -24,7 +24,7 @@
             @Html.AntiForgeryToken()<input asp-for="Mapping.Id" type="hidden" />
             <label>نوع کد
                 <select asp-for="Mapping.CodeType" required>
-                    <option value="Year">سال (یک کاراکتر)</option><option value="Month">ماه (یک حرف)</option><option value="Day">روز (نگاشت مستقیم دو کاراکتری)</option><option value="DayCharacter">جدول تبدیل کاراکتر روز</option><option value="DayKey">جدول مکمل روز</option>
+                    <option value="Year">سال (یک کاراکتر)</option><option value="Month">ماه (یک حرف)</option><option value="Day">روز (نگاشت مستقیم دو کاراکتری)</option><option value="DayCharacter">جدول تکمیلی گروه ۳</option><option value="DayKey">جدول تکمیلی گروه ۴</option>
                 </select>
             </label>
             <label>کد رمزگذاری‌شده<input asp-for="Mapping.EncodedCode" maxlength="2" required /></label>

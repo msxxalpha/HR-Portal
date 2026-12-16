@@ -666,7 +666,7 @@ public class ProductWarrantyController(
         {
             WarrantyDateCodeTypes.Year => input.EncodedCode.All(char.IsAsciiLetterOrDigit),
             WarrantyDateCodeTypes.Month => input.EncodedCode.All(char.IsAsciiLetter),
-            WarrantyDateCodeTypes.Day => input.EncodedCode.All(char.IsAsciiDigit),
+            WarrantyDateCodeTypes.Day => input.EncodedCode.All(char.IsAsciiLetterOrDigit),
             WarrantyDateCodeTypes.DayCharacter => input.EncodedCode.All(char.IsAsciiLetterOrDigit),
             WarrantyDateCodeTypes.DayKey => input.EncodedCode.All(char.IsAsciiDigit),
             _ => false
@@ -872,8 +872,7 @@ public class ProductWarrantyController(
                 _ => ""
             };
             var code = NormalizeDigits(Cell(ws, row, codeCol)).ToUpperInvariant();
-            if ((type == WarrantyDateCodeTypes.Day || type == WarrantyDateCodeTypes.DayKey) &&
-                code.Length == 1 && char.IsAsciiDigit(code[0]))
+            if (type == WarrantyDateCodeTypes.DayKey && code.Length == 1 && char.IsAsciiDigit(code[0]))
                 code = "0" + code;
             if (string.IsNullOrWhiteSpace(rawType) && string.IsNullOrWhiteSpace(code)) continue;
             if (!int.TryParse(NormalizeDigits(Cell(ws, row, valueCol)), NumberStyles.Integer,
@@ -900,7 +899,8 @@ public class ProductWarrantyController(
             {
                 WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.DayCharacter => code.All(char.IsAsciiLetterOrDigit),
                 WarrantyDateCodeTypes.Month => code.All(char.IsAsciiLetter),
-                WarrantyDateCodeTypes.Day or WarrantyDateCodeTypes.DayKey => code.All(char.IsAsciiDigit),
+                WarrantyDateCodeTypes.Day => code.All(char.IsAsciiLetterOrDigit),
+                WarrantyDateCodeTypes.DayKey => code.All(char.IsAsciiDigit),
                 _ => false
             };
             if (expectedLength == 0 || code.Length != expectedLength || !validValue || !validCode)

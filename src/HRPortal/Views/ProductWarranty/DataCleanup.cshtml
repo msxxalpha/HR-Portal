@@ -1,0 +1,116 @@
+@model WarrantyDataCleanupVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "پاکسازی اطلاعات آزمایشی گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head">
+        <div>
+            <span class="pw-eyebrow">مدیریت گارانتی محصولات / ابزارهای مدیریتی</span>
+            <h1>پاکسازی اطلاعات آزمایشی</h1>
+            <p>حذف سوابق عملیاتی محموله‌ها و استعلام‌ها برای شروع مجدد آزمون سامانه</p>
+        </div>
+        <a class="pw-btn pw-btn-outline" href="/ProductWarranty/Dashboard">بازگشت به داشبورد</a>
+    </section>
+
+    @if (TempData["Success"] is string success)
+    {
+        <div class="pw-alert pw-alert-success">@success</div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="pw-alert pw-alert-warning">@error</div>
+    }
+
+    <section class="pw-card">
+        <div class="pw-section-head">
+            <div>
+                <h2>وضعیت فعلی داده‌های عملیاتی</h2>
+                <p>تعداد رکوردهایی که در صورت تأیید پاکسازی حذف خواهند شد.</p>
+            </div>
+            <span class="pw-chip">فقط مدیر سامانه</span>
+        </div>
+        <div class="pw-kpis pw-cleanup-kpis">
+            <article class="pw-kpi">
+                <span>محموله‌ها</span>
+                <strong>@Model.ShipmentCount.ToString("N0")</strong>
+                <small>پیش‌نویس و تأیید نهایی‌شده</small>
+            </article>
+            <article class="pw-kpi">
+                <span>ثبت‌های شروع گارانتی</span>
+                <strong>@Model.RegistrationCount.ToString("N0")</strong>
+                <small>QRهای ثبت‌شده برای محصولات</small>
+            </article>
+            <article class="pw-kpi">
+                <span>تلاش‌های اسکن</span>
+                <strong>@Model.ScanAttemptCount.ToString("N0")</strong>
+                <small>موفق، ناموفق و تکراری</small>
+            </article>
+            <article class="pw-kpi">
+                <span>سوابق استعلام</span>
+                <strong>@Model.InquiryLogCount.ToString("N0")</strong>
+                <small>استعلام‌های موفق و ناموفق</small>
+            </article>
+        </div>
+    </section>
+
+    <section class="pw-card pw-cleanup-scope">
+        <div class="pw-section-head">
+            <div>
+                <h2>دامنه پاکسازی</h2>
+                <p>پاکسازی به داده‌های عملیاتی محدود است و اطلاعات پایه سامانه را تغییر نمی‌دهد.</p>
+            </div>
+        </div>
+        <div class="pw-cleanup-columns">
+            <div>
+                <h3>مواردی که حذف می‌شوند</h3>
+                <ul>
+                    <li>تمام محموله‌ها، اعم از پیش‌نویس و تأییدشده</li>
+                    <li>تمام ثبت‌های شروع گارانتی و اطلاعات QR مرتبط</li>
+                    <li>تمام تلاش‌های اسکن، شامل اسکن‌های ردشده و تکراری</li>
+                    <li>تمام سوابق استعلام گارانتی، شامل نتیجه‌های یافت‌شده و یافت‌نشده</li>
+                </ul>
+            </div>
+            <div>
+                <h3>مواردی که حفظ می‌شوند</h3>
+                <ul>
+                    <li>اطلاعات مشتریان و سوابق پایه آن‌ها</li>
+                    <li>فهرست محصولات و مدت گارانتی تعریف‌شده</li>
+                    <li>جدول‌های کدینگ و رمزگشایی تاریخ QR</li>
+                    <li>گزارش ممیزی و سوابق فعالیت کاربران در سامانه</li>
+                </ul>
+            </div>
+        </div>
+        <div class="pw-alert pw-alert-warning">
+            <strong>هشدار:</strong>
+            این عملیات برگشت‌پذیر نیست. تمام سوابق عملیاتی گارانتی حذف می‌شوند و QRهای قبلی پس از پاکسازی، در صورت اسکن مجدد امکان ثبت دوباره خواهند داشت.
+        </div>
+    </section>
+
+    <section class="pw-card pw-cleanup-confirm">
+        <div class="pw-section-head">
+            <div>
+                <h2>تأیید نهایی پاکسازی</h2>
+                <p>برای جلوگیری از حذف ناخواسته، هر دو مرحله زیر الزامی است.</p>
+            </div>
+        </div>
+        <form asp-action="ExecuteDataCleanup" method="post" class="pw-cleanup-form"
+              onsubmit="return confirm('آیا از حذف دائمی تمام محموله‌ها، ثبت‌های گارانتی، تلاش‌های اسکن و سوابق استعلام اطمینان دارید؟');">
+            @Html.AntiForgeryToken()
+            <label class="pw-check pw-cleanup-check">
+                <input type="checkbox" name="confirmDelete" value="true" required />
+                <span>دامنه حذف و غیرقابل‌بازگشت بودن این عملیات را مطالعه کردم و با پاکسازی تمام داده‌های عملیاتی موافقم.</span>
+            </label>
+            <label class="pw-cleanup-phrase">
+                برای فعال‌شدن پاکسازی، عبارت <strong>پاکسازی</strong> را دقیقاً وارد کنید.
+                <input type="text" name="confirmationText" maxlength="20" required autocomplete="off"
+                       placeholder="عبارت پاکسازی را وارد کنید" />
+            </label>
+            <div class="pw-form-actions">
+                <button type="submit" class="pw-btn pw-btn-danger">پاکسازی تمام اطلاعات آزمایشی</button>
+                <a class="pw-btn pw-btn-outline" href="/ProductWarranty/Dashboard">انصراف</a>
+            </div>
+        </form>
+    </section>
+</div>

@@ -1,7 +1,7 @@
 name: Build HR Portal
 on:
   push:
-    branches: [ main, feature/monthly-performance-1405, feature/secure-ssrs-image-reports-current ]
+    branches: [ main, feature/monthly-performance-1405, feature/secure-ssrs-image-reports-current, feature/commercial-product-warranty ]
   pull_request:
     branches: [ main ]
 jobs:

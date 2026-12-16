@@ -134,3 +134,6 @@
 .pw-usb-scan input:focus{outline:2px solid rgba(54,125,174,.22);border-color:#4b91bd}
 .pw-usb-scan small{color:#7b8e9f;font-size:.69rem;line-height:1.9}
 
+
+/* Keep the foreground of primary action links readable on their dark button background. */
+.pw a.pw-btn-primary{color:#fff!important}

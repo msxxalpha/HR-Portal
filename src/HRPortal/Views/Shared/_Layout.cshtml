@@ -194,11 +194,14 @@
                                             <a href="/ProductWarranty/Inquiry">استعلام گارانتی محصول</a>
                                         }
                                         @if (Can("ProductWarranty.Reports")) {
-                                            <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty/Dashboard") || Context.Request.Path.StartsWithSegments("/ProductWarranty/InquiryHistory") ? "open" : null)">
-                                                <summary>گزارشها</summary>
+                                            <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty/Dashboard") || Context.Request.Path.StartsWithSegments("/ProductWarranty/InquiryHistory") || Context.Request.Path.StartsWithSegments("/ProductWarranty/DataCleanup") ? "open" : null)">
+                                                <summary>گزارشها و ابزارهای مدیریتی</summary>
                                                 <div class="nav-submenu nav-submenu-nested">
                                                     <a href="/ProductWarranty/Dashboard">داشبورد و گزارش تحلیلی گارانتی</a>
                                                     <a href="/ProductWarranty/InquiryHistory">سوابق استعلام گارانتی</a>
+                                                    @if (isAdmin) {
+                                                        <a href="/ProductWarranty/DataCleanup">پاکسازی اطلاعات آزمایشی</a>
+                                                    }
                                                 </div>
                                             </details>
                                         }

@@ -801,6 +801,9 @@ public class ProductWarrantyController(
         if (!customerExists) ModelState.AddModelError("Shipment.CustomerId", "مشتری انتخاب‌شده معتبر یا فعال نیست.");
         if (input.DeclaredQuantity is < 1 or > 100000)
             ModelState.AddModelError("Shipment.DeclaredQuantity", "تعداد محموله باید بین ۱ تا ۱۰۰٬۰۰۰ باشد.");
+        // Customer is an EF navigation property and is intentionally not posted by the form.
+        // CustomerId is validated against active customers above.
+        ModelState.Remove("Shipment.Customer");
         if (!ModelState.IsValid)
         {
             return View("CreateShipment", new WarrantyShipmentFormVm

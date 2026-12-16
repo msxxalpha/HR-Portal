@@ -78,6 +78,12 @@ public class ProductWarrantyController(
         return 0;
     }
 
+    private static void AddProductSourceValue(List<string> parts, string label, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            parts.Add(label + ": " + value.Trim());
+    }
+
     private static byte[] BuildTemplate(string sheetName, params string[] headers)
     {
         using var workbook = new XLWorkbook();
@@ -96,11 +102,14 @@ public class ProductWarrantyController(
     private async Task<(WarrantyProduct Product, DateTime PackageDate)?> DecodeQrAsync(string qr)
     {
         var normalizedQr = NormalizeDigits(qr);
+        // Year/month/day symbols are encoded independently; all four positions
+        // after the two-digit product code may therefore be alphanumeric.
         if (normalizedQr.Length < 6 || normalizedQr.Length > 2800 ||
             !normalizedQr[..2].All(char.IsAsciiDigit) ||
-            !char.IsAsciiDigit(normalizedQr[2]) ||
-            !char.IsLetter(normalizedQr[3]) ||
-            !char.IsAsciiDigit(normalizedQr[4]) || !char.IsAsciiDigit(normalizedQr[5]))
+            !char.IsAsciiLetterOrDigit(normalizedQr[2]) ||
+            !char.IsAsciiLetter(normalizedQr[3]) ||
+            !char.IsAsciiLetterOrDigit(normalizedQr[4]) ||
+            !char.IsAsciiLetterOrDigit(normalizedQr[5]))
             return null;
 
         var productCode = normalizedQr[..2];
@@ -542,10 +551,17 @@ public class ProductWarrantyController(
         using var stream = file.OpenReadStream();
         using var workbook = new XLWorkbook(stream);
         var ws = workbook.Worksheet(1);
-        var codeCol = Header(ws, "کد محصول", "کد");
-        var titleCol = Header(ws, "عنوان محصول", "نام محصول", "عنوان");
+        // Supports both the module's Persian import template and the supplied
+        // product master workbook (CodeTrace / NameObject).
+        var codeCol = Header(ws, "کد محصول", "کد", "CodeTrace");
+        var titleCol = Header(ws, "عنوان محصول", "نام محصول", "عنوان", "NameObject");
         var durationCol = Header(ws, "مدت گارانتی روز", "مدت گارانتی", "روز گارانتی");
         var descCol = Header(ws, "توضیحات", "شرح");
+        var noFaniCol = Header(ws, "NoFani");
+        var noFaniSamtCol = Header(ws, "NoFani_Samt");
+        var duplicateLabelCol = Header(ws, "DuplicateLabel");
+        var qtyPackingCol = Header(ws, "Qty_Packing");
+        var qtyPalletCol = Header(ws, "Qty_Pallet");
         if (codeCol == 0 || titleCol == 0)
         {
             TempData["ImportMessage"] = "ستون‌های «کد محصول» و «عنوان محصول» در فایل الزامی هستند.";
@@ -566,24 +582,42 @@ public class ProductWarrantyController(
                 continue;
             }
             int? duration = null;
-            var durationText = NormalizeDigits(Cell(ws, row, durationCol));
-            if (!string.IsNullOrWhiteSpace(durationText))
+            if (durationCol > 0)
             {
-                if (!int.TryParse(durationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days <= 0)
+                var durationText = NormalizeDigits(Cell(ws, row, durationCol));
+                if (!string.IsNullOrWhiteSpace(durationText))
                 {
-                    errors.Add("ردیف " + row + ": مدت گارانتی باید عدد صحیح مثبت باشد.");
-                    continue;
+                    if (!int.TryParse(durationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days <= 0)
+                    {
+                        errors.Add("ردیف " + row + ": مدت گارانتی باید عدد صحیح مثبت باشد.");
+                        continue;
+                    }
+                    duration = days;
                 }
-                duration = days;
             }
+
             var item = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Code == code);
             if (item is null)
             {
                 item = new WarrantyProduct { Code = code, Title = title, CreatedAtUtc = DateTime.UtcNow };
                 db.ProductWarrantyProducts.Add(item);
             }
-            item.Title = title; item.WarrantyDurationDays = duration;
-            item.Description = Cell(ws, row, descCol); item.IsActive = true; item.UpdatedAtUtc = DateTime.UtcNow;
+            item.Title = title;
+            if (durationCol > 0) item.WarrantyDurationDays = duration;
+
+            var descriptionParts = new List<string>();
+            var suppliedDescription = Cell(ws, row, descCol);
+            if (!string.IsNullOrWhiteSpace(suppliedDescription)) descriptionParts.Add(suppliedDescription);
+            AddProductSourceValue(descriptionParts, "شماره فنی", Cell(ws, row, noFaniCol));
+            AddProductSourceValue(descriptionParts, "شماره فنی سامت", Cell(ws, row, noFaniSamtCol));
+            AddProductSourceValue(descriptionParts, "برچسب تکراری", Cell(ws, row, duplicateLabelCol));
+            AddProductSourceValue(descriptionParts, "تعداد بسته‌بندی", Cell(ws, row, qtyPackingCol));
+            AddProductSourceValue(descriptionParts, "تعداد پالت", Cell(ws, row, qtyPalletCol));
+            if (descCol > 0 || noFaniCol > 0 || noFaniSamtCol > 0 ||
+                duplicateLabelCol > 0 || qtyPackingCol > 0 || qtyPalletCol > 0)
+                item.Description = string.Join(" | ", descriptionParts);
+
+            item.IsActive = true; item.UpdatedAtUtc = DateTime.UtcNow;
             try { await db.SaveChangesAsync(); imported++; }
             catch (DbUpdateException)
             {
@@ -624,24 +658,38 @@ public class ProductWarrantyController(
         input.Title = (input.Title ?? "").Trim();
         var expectedLength = input.CodeType switch
         {
-            WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month => 1,
-            WarrantyDateCodeTypes.Day => 2,
+            WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month or WarrantyDateCodeTypes.DayCharacter => 1,
+            WarrantyDateCodeTypes.Day or WarrantyDateCodeTypes.DayKey => 2,
             _ => 0
         };
-        if (expectedLength == 0 || input.EncodedCode.Length != expectedLength ||
-            (input.CodeType == WarrantyDateCodeTypes.Year && !input.EncodedCode.All(char.IsAsciiDigit)) ||
-            (input.CodeType == WarrantyDateCodeTypes.Month && !input.EncodedCode.All(char.IsLetter)) ||
-            (input.CodeType == WarrantyDateCodeTypes.Day && !input.EncodedCode.All(char.IsAsciiDigit)))
-            ModelState.AddModelError("Mapping.EncodedCode", "نوع، طول یا قالب کد رمزگذاری‌شده معتبر نیست.");
+        var validFormat = input.CodeType switch
+        {
+            WarrantyDateCodeTypes.Year => input.EncodedCode.All(char.IsAsciiLetterOrDigit),
+            WarrantyDateCodeTypes.Month => input.EncodedCode.All(char.IsAsciiLetter),
+            WarrantyDateCodeTypes.Day => input.EncodedCode.All(char.IsAsciiDigit),
+            WarrantyDateCodeTypes.DayCharacter => input.EncodedCode.All(char.IsAsciiLetterOrDigit),
+            WarrantyDateCodeTypes.DayKey => input.EncodedCode.All(char.IsAsciiDigit),
+            _ => false
+        };
+        if (expectedLength == 0 || input.EncodedCode.Length != expectedLength || !validFormat)
+            ModelState.AddModelError("Mapping.EncodedCode", "نوع، طول یا قالب کد واردشده معتبر نیست.");
+
         if (input.CodeType == WarrantyDateCodeTypes.Year && input.DecodedValue is < 1300 or > 1500)
             ModelState.AddModelError("Mapping.DecodedValue", "سال رمزگشایی‌شده باید سال شمسی معتبر باشد.");
         if (input.CodeType == WarrantyDateCodeTypes.Month && input.DecodedValue is < 1 or > 12)
             ModelState.AddModelError("Mapping.DecodedValue", "ماه باید بین ۱ تا ۱۲ باشد.");
         if (input.CodeType == WarrantyDateCodeTypes.Day && input.DecodedValue is < 1 or > 31)
             ModelState.AddModelError("Mapping.DecodedValue", "روز باید بین ۱ تا ۳۱ باشد.");
+        if (input.CodeType == WarrantyDateCodeTypes.DayCharacter && input.DecodedValue is < 1 or > 9)
+            ModelState.AddModelError("Mapping.DecodedValue", "مقدار تبدیل کاراکتر باید بین ۱ تا ۹ باشد.");
+        if (input.CodeType == WarrantyDateCodeTypes.DayKey &&
+            (!int.TryParse(input.EncodedCode, NumberStyles.Integer, CultureInfo.InvariantCulture, out var dayKey) ||
+             dayKey is < 1 or > 30 || input.DecodedValue is < 1 or > 9))
+            ModelState.AddModelError("Mapping.DecodedValue", "کلید روز باید بین ۰۱ تا ۳۰ و مقدار متناظر بین ۱ تا ۹ باشد.");
+
         if (await db.ProductWarrantyDateCodeMappings.AnyAsync(x =>
             x.Id != input.Id && x.CodeType == input.CodeType && x.EncodedCode == input.EncodedCode))
-            ModelState.AddModelError("Mapping.EncodedCode", "این کد رمزگشایی‌شده قبلاً ثبت شده است.");
+            ModelState.AddModelError("Mapping.EncodedCode", "این کد یا کلید قبلاً ثبت شده است.");
 
         if (!ModelState.IsValid)
         {
@@ -691,20 +739,128 @@ public class ProductWarrantyController(
             TempData["ImportMessage"] = "فایل معتبر Excel با پسوند xlsx انتخاب کنید.";
             return RedirectToAction(nameof(CodeMaps));
         }
+
         using var stream = file.OpenReadStream();
         using var workbook = new XLWorkbook(stream);
         var ws = workbook.Worksheet(1);
+
+        // Native source workbook support: Grp / CodeKey / ValueKey.
+        var groupCol = Header(ws, "Grp", "گروه");
+        var sourceCodeCol = Header(ws, "CodeKey", "کلید کد");
+        var sourceValueCol = Header(ws, "ValueKey", "کلید مقدار");
+        var imported = 0;
+        var errors = new List<string>();
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+
+        if (groupCol > 0 && sourceCodeCol > 0 && sourceValueCol > 0)
+        {
+            for (var row = 2; row <= lastRow; row++)
+            {
+                var groupText = NormalizeDigits(Cell(ws, row, groupCol));
+                var codeKey = NormalizeDigits(Cell(ws, row, sourceCodeCol)).Trim().ToUpperInvariant();
+                var valueKey = NormalizeDigits(Cell(ws, row, sourceValueCol)).Trim().ToUpperInvariant();
+                if (string.IsNullOrWhiteSpace(groupText) && string.IsNullOrWhiteSpace(codeKey) &&
+                    string.IsNullOrWhiteSpace(valueKey)) continue;
+
+                if (!int.TryParse(groupText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var group) ||
+                    !int.TryParse(valueKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericValue))
+                {
+                    if (group is 1 or 2)
+                        errors.Add("ردیف " + row + ": مقدار عددی گروه یا ValueKey معتبر نیست.");
+                    else
+                        errors.Add("ردیف " + row + ": مقدار ValueKey معتبر نیست.");
+                    continue;
+                }
+
+                string type;
+                string encodedCode;
+                int decodedValue;
+                var valid = true;
+                switch (group)
+                {
+                    case 1:
+                        type = WarrantyDateCodeTypes.Year;
+                        encodedCode = valueKey;
+                        decodedValue = int.TryParse(codeKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var year)
+                            ? year : 0;
+                        valid = decodedValue is >= 1300 and <= 1500 &&
+                            encodedCode.Length == 1 && encodedCode.All(char.IsAsciiLetterOrDigit);
+                        break;
+                    case 2:
+                        type = WarrantyDateCodeTypes.Month;
+                        encodedCode = valueKey;
+                        decodedValue = int.TryParse(codeKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var month)
+                            ? month : 0;
+                        valid = decodedValue is >= 1 and <= 12 &&
+                            encodedCode.Length == 1 && encodedCode.All(char.IsAsciiLetter);
+                        break;
+                    case 3:
+                        type = WarrantyDateCodeTypes.DayCharacter;
+                        encodedCode = codeKey;
+                        decodedValue = numericValue;
+                        valid = encodedCode.Length == 1 && encodedCode.All(char.IsAsciiLetterOrDigit) &&
+                            decodedValue is >= 1 and <= 9;
+                        break;
+                    case 4:
+                        type = WarrantyDateCodeTypes.DayKey;
+                        var parsedDay = int.TryParse(codeKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var day)
+                            ? day : 0;
+                        encodedCode = parsedDay.ToString("00", CultureInfo.InvariantCulture);
+                        decodedValue = numericValue;
+                        valid = parsedDay is >= 1 and <= 30 && decodedValue is >= 1 and <= 9;
+                        break;
+                    default:
+                        errors.Add("ردیف " + row + ": گروه باید یکی از مقادیر ۱ تا ۴ باشد.");
+                        continue;
+                }
+
+                if (!valid)
+                {
+                    errors.Add("ردیف " + row + ": ترکیب CodeKey و ValueKey با قواعد گروه " + group + " سازگار نیست.");
+                    continue;
+                }
+
+                var map = await db.ProductWarrantyDateCodeMappings
+                    .FirstOrDefaultAsync(x => x.CodeType == type && x.EncodedCode == encodedCode);
+                if (map is null)
+                {
+                    map = new WarrantyDateCodeMapping
+                    {
+                        CodeType = type,
+                        EncodedCode = encodedCode,
+                        CreatedAtUtc = DateTime.UtcNow
+                    };
+                    db.ProductWarrantyDateCodeMappings.Add(map);
+                }
+                map.DecodedValue = decodedValue;
+                map.Title = $"گروه {group}؛ CodeKey={codeKey}؛ ValueKey={valueKey}";
+                map.IsActive = true;
+                try { await db.SaveChangesAsync(); imported++; }
+                catch (DbUpdateException)
+                {
+                    errors.Add("ردیف " + row + ": خطای ثبت نگاشت.");
+                    db.ChangeTracker.Clear();
+                }
+            }
+
+            TempData["ImportMessage"] = imported + " ردیف از جدول کدینگ اصلی وارد یا به‌روزرسانی شد." +
+                (errors.Count == 0 ? "" : " خطاها: " + string.Join(" | ", errors.Take(8)));
+            await audit.WriteAsync("ورود جدول اصلی کدینگ QR گارانتی از Excel",
+                "ProductWarrantyDateCodeMapping", null, imported + " ردیف");
+            return RedirectToAction(nameof(CodeMaps));
+        }
+
+        // Normalized module template support remains available.
         var typeCol = Header(ws, "نوع کد", "نوع");
         var codeCol = Header(ws, "کد رمز", "کد رمزگذاری شده", "کد");
         var valueCol = Header(ws, "مقدار رمزگشایی", "مقدار", "مقدار واقعی");
         var titleCol = Header(ws, "عنوان", "شرح");
         if (typeCol == 0 || codeCol == 0 || valueCol == 0)
         {
-            TempData["ImportMessage"] = "ستون‌های «نوع کد»، «کد رمز» و «مقدار رمزگشایی» الزامی هستند.";
+            TempData["ImportMessage"] = "ستون‌های Grp، CodeKey و ValueKey یا قالب استاندارد نوع کد، کد رمز و مقدار رمزگشایی الزامی است.";
             return RedirectToAction(nameof(CodeMaps));
         }
-        var imported = 0; var errors = new List<string>();
-        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+
         for (var row = 2; row <= lastRow; row++)
         {
             var rawType = Cell(ws, row, typeCol);
@@ -713,20 +869,25 @@ public class ProductWarrantyController(
                 "سال" or "Year" => WarrantyDateCodeTypes.Year,
                 "ماه" or "Month" => WarrantyDateCodeTypes.Month,
                 "روز" or "Day" => WarrantyDateCodeTypes.Day,
+                "کاراکتر روز" or "DayCharacter" => WarrantyDateCodeTypes.DayCharacter,
+                "کلید روز" or "DayKey" => WarrantyDateCodeTypes.DayKey,
                 _ => ""
             };
             var code = NormalizeDigits(Cell(ws, row, codeCol)).ToUpperInvariant();
-            if ((rawType is "روز" or "Day") && code.Length == 1 && char.IsAsciiDigit(code[0])) code = "0" + code;
+            if ((type == WarrantyDateCodeTypes.Day || type == WarrantyDateCodeTypes.DayKey) &&
+                code.Length == 1 && char.IsAsciiDigit(code[0]))
+                code = "0" + code;
             if (string.IsNullOrWhiteSpace(rawType) && string.IsNullOrWhiteSpace(code)) continue;
-            if (!int.TryParse(NormalizeDigits(Cell(ws, row, valueCol)), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            if (!int.TryParse(NormalizeDigits(Cell(ws, row, valueCol)), NumberStyles.Integer,
+                CultureInfo.InvariantCulture, out var value))
             {
                 errors.Add("ردیف " + row + ": مقدار رمزگشایی عددی نیست.");
                 continue;
             }
             var expectedLength = type switch
             {
-                WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month => 1,
-                WarrantyDateCodeTypes.Day => 2,
+                WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month or WarrantyDateCodeTypes.DayCharacter => 1,
+                WarrantyDateCodeTypes.Day or WarrantyDateCodeTypes.DayKey => 2,
                 _ => 0
             };
             var validValue = type switch
@@ -734,13 +895,22 @@ public class ProductWarrantyController(
                 WarrantyDateCodeTypes.Year => value is >= 1300 and <= 1500,
                 WarrantyDateCodeTypes.Month => value is >= 1 and <= 12,
                 WarrantyDateCodeTypes.Day => value is >= 1 and <= 31,
+                WarrantyDateCodeTypes.DayCharacter or WarrantyDateCodeTypes.DayKey => value is >= 1 and <= 9,
                 _ => false
             };
-            if (expectedLength == 0 || code.Length != expectedLength || !validValue)
+            var validCode = type switch
+            {
+                WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.DayCharacter => code.All(char.IsAsciiLetterOrDigit),
+                WarrantyDateCodeTypes.Month => code.All(char.IsAsciiLetter),
+                WarrantyDateCodeTypes.Day or WarrantyDateCodeTypes.DayKey => code.All(char.IsAsciiDigit),
+                _ => false
+            };
+            if (expectedLength == 0 || code.Length != expectedLength || !validValue || !validCode)
             {
                 errors.Add("ردیف " + row + ": نوع، کد یا مقدار خارج از محدوده است.");
                 continue;
             }
+
             var item = await db.ProductWarrantyDateCodeMappings
                 .FirstOrDefaultAsync(x => x.CodeType == type && x.EncodedCode == code);
             if (item is null)
@@ -758,7 +928,8 @@ public class ProductWarrantyController(
         }
         TempData["ImportMessage"] = imported + " نگاشت کد تاریخ وارد یا به‌روزرسانی شد." +
             (errors.Count == 0 ? "" : " خطاها: " + string.Join(" | ", errors.Take(8)));
-        await audit.WriteAsync("ورود نگاشت کدهای تاریخ گارانتی از Excel", "ProductWarrantyDateCodeMapping", null, imported + " ردیف");
+        await audit.WriteAsync("ورود نگاشت کدهای تاریخ گارانتی از Excel",
+            "ProductWarrantyDateCodeMapping", null, imported + " ردیف");
         return RedirectToAction(nameof(CodeMaps));
     }
 

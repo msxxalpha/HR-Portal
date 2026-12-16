@@ -139,3 +139,24 @@
 
 /* Keep the foreground of primary action links readable on their dark button background. */
 .pw a.pw-btn-primary{color:#fff!important}
+
+
+/* Admin-only test data cleanup screen */
+.pw-cleanup-kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:8px}
+.pw-cleanup-kpis .pw-kpi strong{font-size:1.9rem}
+.pw-cleanup-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-bottom:16px}
+.pw-cleanup-columns>div{padding:15px 17px;border:1px solid #e1e9ef;border-radius:12px;background:#fafcfd}
+.pw-cleanup-columns h3{margin:0 0 9px;color:#234965;font-size:.88rem;font-weight:900}
+.pw-cleanup-columns ul{margin:0;padding:0 18px 0 0;color:#62788c;font-size:.77rem;line-height:2.2}
+.pw-cleanup-columns li{padding-right:2px}
+.pw-cleanup-confirm{border-color:#e4d4d1}
+.pw-cleanup-form{display:grid;gap:15px}
+.pw-cleanup-check{align-items:flex-start!important;padding:12px 14px;border:1px solid #e4d7d4;border-radius:10px;background:#fff9f8;color:#654f4b;line-height:1.9}
+.pw-cleanup-check input{margin-top:5px;flex:none}
+.pw-cleanup-phrase{display:grid;gap:7px;max-width:420px;color:#586e81;font-size:.78rem;font-weight:800}
+.pw-cleanup-phrase strong{display:inline;color:#9b3933}
+.pw-cleanup-phrase input{width:100%;border:1px solid #cbd8e3;border-radius:9px;padding:10px 12px;background:#fff;color:#243b50;font:inherit;font-weight:500}
+.pw-cleanup-phrase input:focus{outline:2px solid rgba(164,68,60,.16);border-color:#b56d66}
+.pw-cleanup-form .pw-btn-danger{background:#9e3f38;color:#fff;border-color:#91352f}
+@media(max-width:900px){.pw-cleanup-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.pw-cleanup-columns{grid-template-columns:1fr}.pw-cleanup-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

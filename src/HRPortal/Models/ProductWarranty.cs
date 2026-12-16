@@ -131,6 +131,14 @@ public class WarrantyInquiryLog
     public WarrantyCustomer? Customer { get; set; }
 }
 
+public class WarrantyDataCleanupVm
+{
+    public int ShipmentCount { get; set; }
+    public int RegistrationCount { get; set; }
+    public int ScanAttemptCount { get; set; }
+    public int InquiryLogCount { get; set; }
+}
+
 public static class WarrantyShipmentStatuses
 {
     public const string Draft = "Draft";

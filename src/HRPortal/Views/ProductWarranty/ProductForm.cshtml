@@ -9,7 +9,7 @@
     <section class="pw-card">
         <form asp-action="SaveProduct" method="post" class="pw-form-grid">
             @Html.AntiForgeryToken()<input asp-for="Product.Id" type="hidden" />
-            <label>کد محصول دو رقمی <b>*</b><input asp-for="Product.Code" maxlength="2" minlength="2" pattern="[0-9]{2}" required placeholder="مثلاً ۰۷" /></label>
+            <label>کد محصول دو رقمی <b>*</b><input asp-for="Product.Code" maxlength="2" minlength="2" pattern="[0-9۰-۹٠-٩]{2}" required placeholder="مثلاً ۰۷" /></label>
             <label class="pw-field-wide">عنوان محصول <b>*</b><input asp-for="Product.Title" maxlength="250" required /></label>
             <label>مدت گارانتی (روز)<input asp-for="Product.WarrantyDurationDays" type="number" min="1" step="1" placeholder="اختیاری" /></label>
             <label class="pw-field-wide">توضیحات<textarea asp-for="Product.Description" rows="3" maxlength="1000"></textarea></label>

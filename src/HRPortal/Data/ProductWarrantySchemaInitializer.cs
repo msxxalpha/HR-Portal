@@ -85,7 +85,7 @@ BEGIN
         ShipmentId int NOT NULL,
         ProductId int NOT NULL,
         QrHash nvarchar(64) NOT NULL,
-        QrProtected nvarchar(4096) NOT NULL,
+        QrProtected nvarchar(max) NOT NULL,
         ProductCodeSnapshot nvarchar(2) NOT NULL,
         ProductTitleSnapshot nvarchar(250) NOT NULL,
         PackageDate date NOT NULL,
@@ -109,7 +109,7 @@ BEGIN
         ShipmentId int NOT NULL,
         RegistrationId bigint NULL,
         QrHash nvarchar(64) NOT NULL,
-        QrProtected nvarchar(4096) NOT NULL,
+        QrProtected nvarchar(max) NOT NULL,
         ResultCode nvarchar(20) NOT NULL,
         Message nvarchar(500) NOT NULL CONSTRAINT DF_ProductWarrantyScanAttempts_Message DEFAULT N'',
         ProductCode nvarchar(2) NOT NULL CONSTRAINT DF_ProductWarrantyScanAttempts_ProductCode DEFAULT N'',
@@ -132,7 +132,7 @@ BEGIN
         RegistrationId bigint NULL,
         CustomerId int NULL,
         QrHash nvarchar(64) NOT NULL,
-        QrProtected nvarchar(4096) NOT NULL,
+        QrProtected nvarchar(max) NOT NULL,
         ReturnReference nvarchar(200) NOT NULL CONSTRAINT DF_ProductWarrantyInquiryLogs_ReturnReference DEFAULT N'',
         ResultCode nvarchar(20) NOT NULL,
         QueryDate date NOT NULL,
@@ -151,6 +151,28 @@ BEGIN
             REFERENCES dbo.ProductWarrantyCustomers(Id) ON DELETE NO ACTION
     );
 END;
+
+-- Upgrade existing protected QR payload columns without losing stored values.
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'dbo.ProductWarrantyRegistrations')
+      AND name=N'QrProtected' AND max_length <> -1
+)
+    ALTER TABLE dbo.ProductWarrantyRegistrations ALTER COLUMN QrProtected nvarchar(max) NOT NULL;
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'dbo.ProductWarrantyScanAttempts')
+      AND name=N'QrProtected' AND max_length <> -1
+)
+    ALTER TABLE dbo.ProductWarrantyScanAttempts ALTER COLUMN QrProtected nvarchar(max) NOT NULL;
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'dbo.ProductWarrantyInquiryLogs')
+      AND name=N'QrProtected' AND max_length <> -1
+)
+    ALTER TABLE dbo.ProductWarrantyInquiryLogs ALTER COLUMN QrProtected nvarchar(max) NOT NULL;
 
 IF EXISTS (
     SELECT 1 FROM sys.check_constraints

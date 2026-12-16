@@ -1347,6 +1347,54 @@ public class ProductWarrantyController(
         });
     }
 
+    [HttpGet, Authorize(Policy = "AdminOnly")]
+    public async Task<IActionResult> DataCleanup()
+    {
+        var model = new WarrantyDataCleanupVm
+        {
+            ShipmentCount = await db.ProductWarrantyShipments.CountAsync(),
+            RegistrationCount = await db.ProductWarrantyRegistrations.CountAsync(),
+            ScanAttemptCount = await db.ProductWarrantyScanAttempts.CountAsync(),
+            InquiryLogCount = await db.ProductWarrantyInquiryLogs.CountAsync()
+        };
+        return View(model);
+    }
+
+    [HttpPost, Authorize(Policy = "AdminOnly"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExecuteDataCleanup(bool confirmDelete, string? confirmationText)
+    {
+        // Require two independent confirmations. This is intentionally admin-only;
+        // the normal module permissions do not grant access to destructive cleanup.
+        if (!confirmDelete ||
+            !string.Equals((confirmationText ?? "").Trim(), "پاکسازی", StringComparison.Ordinal))
+        {
+            TempData["Error"] = "برای اجرای پاکسازی، تیک تأیید را فعال و عبارت «پاکسازی» را دقیقاً وارد کنید.";
+            return RedirectToAction(nameof(DataCleanup));
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+        // Delete dependants first because the warranty schema intentionally uses
+        // restrictive foreign keys to protect production history.
+        var deletedInquiryLogs = await db.ProductWarrantyInquiryLogs.ExecuteDeleteAsync();
+        var deletedScanAttempts = await db.ProductWarrantyScanAttempts.ExecuteDeleteAsync();
+        var deletedRegistrations = await db.ProductWarrantyRegistrations.ExecuteDeleteAsync();
+        var deletedShipments = await db.ProductWarrantyShipments.ExecuteDeleteAsync();
+
+        await transaction.CommitAsync();
+
+        var summary = $"محموله‌ها: {deletedShipments}، ثبت‌های شروع گارانتی: {deletedRegistrations}، تلاش‌های اسکن: {deletedScanAttempts}، سوابق استعلام: {deletedInquiryLogs}";
+        await audit.WriteAsync(
+            "پاکسازی اطلاعات آزمایشی گارانتی",
+            "ProductWarrantyDataCleanup",
+            null,
+            summary);
+
+        TempData["Success"] = "پاکسازی با موفقیت انجام شد. " + summary +
+            ". اطلاعات پایه مشتریان، محصولات، جدول رمزگشایی و گزارش ممیزی کاربران حفظ شدند.";
+        return RedirectToAction(nameof(DataCleanup));
+    }
+
     [HttpGet, Authorize(Policy = "ProductWarranty.Reports")]
     public async Task<IActionResult> InquiryHistory()
     {

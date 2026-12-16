@@ -302,15 +302,16 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveCustomer(WarrantyCustomer input)
+    public async Task<IActionResult> SaveCustomer(WarrantyCustomerFormVm model)
     {
+        var input = model.Customer;
         input.Name = (input.Name ?? "").Trim();
         input.CustomerCode = (input.CustomerCode ?? "").Trim();
         if (input.Name.Length == 0)
-            ModelState.AddModelError("Name", "نام مشتری الزامی است.");
+            ModelState.AddModelError("Customer.Name", "نام مشتری الزامی است.");
         if (!string.IsNullOrWhiteSpace(input.CustomerCode) &&
             await db.ProductWarrantyCustomers.AnyAsync(x => x.Id != input.Id && x.CustomerCode == input.CustomerCode))
-            ModelState.AddModelError("CustomerCode", "این کد مشتری قبلاً ثبت شده است.");
+            ModelState.AddModelError("Customer.CustomerCode", "این کد مشتری قبلاً ثبت شده است.");
         if (!ModelState.IsValid)
             return View("CustomerForm", new WarrantyCustomerFormVm { Customer = input });
 
@@ -459,17 +460,18 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveProduct(WarrantyProduct input)
+    public async Task<IActionResult> SaveProduct(WarrantyProductFormVm model)
     {
+        var input = model.Product;
         input.Code = NormalizeDigits((input.Code ?? "").Trim());
         input.Title = (input.Title ?? "").Trim();
         if (input.Code.Length != 2 || !input.Code.All(char.IsAsciiDigit))
-            ModelState.AddModelError("Code", "کد محصول باید دقیقاً دو رقم باشد.");
-        if (input.Title.Length == 0) ModelState.AddModelError("Title", "عنوان محصول الزامی است.");
+            ModelState.AddModelError("Product.Code", "کد محصول باید دقیقاً دو رقم باشد.");
+        if (input.Title.Length == 0) ModelState.AddModelError("Product.Title", "عنوان محصول الزامی است.");
         if (input.WarrantyDurationDays is <= 0)
-            ModelState.AddModelError("WarrantyDurationDays", "مدت گارانتی باید عدد مثبت باشد یا خالی بماند.");
+            ModelState.AddModelError("Product.WarrantyDurationDays", "مدت گارانتی باید عدد مثبت باشد یا خالی بماند.");
         if (await db.ProductWarrantyProducts.AnyAsync(x => x.Id != input.Id && x.Code == input.Code))
-            ModelState.AddModelError("Code", "این کد محصول قبلاً ثبت شده است.");
+            ModelState.AddModelError("Product.Code", "این کد محصول قبلاً ثبت شده است.");
         if (!ModelState.IsValid)
             return View("ProductForm", new WarrantyProductFormVm { Product = input });
 
@@ -614,8 +616,9 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveCodeMap(WarrantyDateCodeMapping input)
+    public async Task<IActionResult> SaveCodeMap(WarrantyCodeMapFormVm model)
     {
+        var input = model.Mapping;
         input.CodeType = (input.CodeType ?? "").Trim();
         input.EncodedCode = NormalizeDigits((input.EncodedCode ?? "").Trim()).ToUpperInvariant();
         input.Title = (input.Title ?? "").Trim();
@@ -629,16 +632,16 @@ public class ProductWarrantyController(
             (input.CodeType == WarrantyDateCodeTypes.Year && !input.EncodedCode.All(char.IsAsciiDigit)) ||
             (input.CodeType == WarrantyDateCodeTypes.Month && !input.EncodedCode.All(char.IsLetter)) ||
             (input.CodeType == WarrantyDateCodeTypes.Day && !input.EncodedCode.All(char.IsAsciiDigit)))
-            ModelState.AddModelError("EncodedCode", "نوع، طول یا قالب کد رمزگذاری‌شده معتبر نیست.");
+            ModelState.AddModelError("Mapping.EncodedCode", "نوع، طول یا قالب کد رمزگذاری‌شده معتبر نیست.");
         if (input.CodeType == WarrantyDateCodeTypes.Year && input.DecodedValue is < 1300 or > 1500)
-            ModelState.AddModelError("DecodedValue", "سال رمزگشایی‌شده باید سال شمسی معتبر باشد.");
+            ModelState.AddModelError("Mapping.DecodedValue", "سال رمزگشایی‌شده باید سال شمسی معتبر باشد.");
         if (input.CodeType == WarrantyDateCodeTypes.Month && input.DecodedValue is < 1 or > 12)
-            ModelState.AddModelError("DecodedValue", "ماه باید بین ۱ تا ۱۲ باشد.");
+            ModelState.AddModelError("Mapping.DecodedValue", "ماه باید بین ۱ تا ۱۲ باشد.");
         if (input.CodeType == WarrantyDateCodeTypes.Day && input.DecodedValue is < 1 or > 31)
-            ModelState.AddModelError("DecodedValue", "روز باید بین ۱ تا ۳۱ باشد.");
+            ModelState.AddModelError("Mapping.DecodedValue", "روز باید بین ۱ تا ۳۱ باشد.");
         if (await db.ProductWarrantyDateCodeMappings.AnyAsync(x =>
             x.Id != input.Id && x.CodeType == input.CodeType && x.EncodedCode == input.EncodedCode))
-            ModelState.AddModelError("EncodedCode", "این کد رمزگشایی‌شده قبلاً ثبت شده است.");
+            ModelState.AddModelError("Mapping.EncodedCode", "این کد رمزگشایی‌شده قبلاً ثبت شده است.");
 
         if (!ModelState.IsValid)
         {
@@ -789,14 +792,15 @@ public class ProductWarrantyController(
     }
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveShipment(WarrantyShipment input, string? shipmentDateJalali)
+    public async Task<IActionResult> SaveShipment(WarrantyShipmentFormVm model, string? shipmentDateJalali)
     {
+        var input = model.Shipment;
         if (!PersianDateService.TryParse(shipmentDateJalali, out var shipmentDate))
-            ModelState.AddModelError("ShipmentDate", "تاریخ ارسال را به‌صورت شمسی و معتبر وارد کنید.");
+            ModelState.AddModelError("Shipment.ShipmentDate", "تاریخ ارسال را به‌صورت شمسی و معتبر وارد کنید.");
         var customerExists = await db.ProductWarrantyCustomers.AnyAsync(x => x.Id == input.CustomerId && x.IsActive);
-        if (!customerExists) ModelState.AddModelError("CustomerId", "مشتری انتخاب‌شده معتبر یا فعال نیست.");
+        if (!customerExists) ModelState.AddModelError("Shipment.CustomerId", "مشتری انتخاب‌شده معتبر یا فعال نیست.");
         if (input.DeclaredQuantity is < 1 or > 100000)
-            ModelState.AddModelError("DeclaredQuantity", "تعداد محموله باید بین ۱ تا ۱۰۰٬۰۰۰ باشد.");
+            ModelState.AddModelError("Shipment.DeclaredQuantity", "تعداد محموله باید بین ۱ تا ۱۰۰٬۰۰۰ باشد.");
         if (!ModelState.IsValid)
         {
             return View("CreateShipment", new WarrantyShipmentFormVm

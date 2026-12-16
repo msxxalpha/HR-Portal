@@ -9,15 +9,13 @@
     <div class="pw-steps"><span class="is-done"><b>✓</b> اطلاعات محموله</span><i></i><span class="is-current"><b>۲</b> اسکن QR محصولات</span><i></i><span><b>۳</b> پیش‌نمایش و تأیید</span></div>
     <section class="pw-card pw-scan-layout">
         <div class="pw-scan-main">
-            <div class="pw-section-head"><div><h2>بارکدخوان QR اختصاصی</h2><p>اسکن دوربین فقط روی قالب QR فعال است؛ بارکدهای میله‌ای توسط این اسکنر پشتیبانی و خوانده نمی‌شوند.</p></div><span class="pw-chip">فقط QR Code</span></div>
-            <div class="pw-qr-reader" id="pw-qr-reader" data-pw-qr-reader></div>
-            <div class="pw-usb-scan">
-                <label for="pw-hardware-qr">ورود از بارکدخوان دستی USB</label>
-                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="QR را اسکن کنید؛ دستگاه پس از خواندن Enter بفرستد" />
-                <small>برای جلوگیری از پذیرش بارکدهای میله‌ای، دستگاه را در حالت QR-only تنظیم کنید. ورودی فقط با ساختار QR گارانتی پذیرفته می‌شود.</small>
+            <div class="pw-section-head"><div><h2>بارکدخوان دستی USB (HID)</h2><p>اسکنر به‌عنوان صفحه‌کلید به سامانه متصل می‌شود و کد QR را مستقیماً و خودکار ارسال می‌کند.</p></div><span class="pw-chip">USB HID · QR</span></div>
+            <div class="pw-usb-scan" data-pw-hid-panel>
+                <label for="pw-hardware-qr">وضعیت ورودی اختصاصی اسکنر HID</label>
+                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" aria-label="بافر دریافت خودکار بارکدخوان USB HID" placeholder="آماده دریافت QR از بارکدخوان؛ محصول را اسکن کنید" />
+                <small>این کادر برای تایپ دستی نیست؛ اطلاعات به‌صورت خودکار از اسکنر دریافت می‌شود. اسکنر می‌تواند پس از کد، Enter یا Tab ارسال کند؛ پایان اسکن سریع نیز به‌صورت خودکار تشخیص داده می‌شود.</small>
             </div>
-            <div class="pw-scan-status" id="pw-scan-status" aria-live="polite">برای شروع، دسترسی دوربین را تأیید کنید و QR محصول را مقابل دوربین قرار دهید.</div>
-            <div class="pw-qr-controls"><button type="button" class="pw-btn pw-btn-primary" id="pw-start-camera">شروع / اتصال مجدد دوربین</button><button type="button" class="pw-btn pw-btn-outline" id="pw-stop-camera">توقف دوربین</button></div>
+            <div class="pw-scan-status" id="pw-scan-status" aria-live="polite">بارکدخوان USB HID آماده دریافت است؛ QR محصول را اسکن کنید.</div>
             <form asp-action="ScanQr" method="post" data-pw-qr-form data-pw-mode="scan" data-pw-shipment="@Model.Shipment.Id">
                 @Html.AntiForgeryToken()<input type="hidden" name="shipmentId" value="@Model.Shipment.Id" /><input type="hidden" name="qrCode" />
             </form>
@@ -46,5 +44,4 @@
     </section>
     <div class="pw-footer-actions"><a class="pw-btn pw-btn-outline" href="/ProductWarranty/CreateShipment">بازگشت به مرحله قبل</a><a class="pw-btn pw-btn-primary" href="/ProductWarranty/Preview?shipmentId=@Model.Shipment.Id">پایان اسکن و مشاهده پیش‌نمایش ←</a></div>
 </div>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="~/js/product-warranty.js" asp-append-version="true"></script>

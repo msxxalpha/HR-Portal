@@ -151,12 +151,16 @@ public static class WarrantyDateCodeTypes
     public const string Year = "Year";
     public const string Month = "Month";
     public const string Day = "Day";
+    public const string DayCharacter = "DayCharacter";
+    public const string DayKey = "DayKey";
 
     public static string ToPersian(string type) => type switch
     {
         Year => "سال",
         Month => "ماه",
         Day => "روز",
+        DayCharacter => "جدول تبدیل کاراکتر روز",
+        DayKey => "جدول مکمل روز",
         _ => type
     };
 }

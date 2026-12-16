@@ -8,15 +8,13 @@
     <section class="pw-page-head"><div><span class="pw-eyebrow">حوزه بازرگانی / خدمات پس از فروش</span><h1>استعلام گارانتی محصول</h1><p>QR محصول برگشتی را اسکن کنید تا تاریخ شروع و مدت سپری‌شده گارانتی نمایش داده شود.</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/InquiryHistory">سوابق استعلام‌ها</a></section>
     <section class="pw-card pw-inquiry-layout">
         <div class="pw-inquiry-main">
-            <div class="pw-section-head"><div><h2>اسکن QR محصول</h2><p>اسکنر دوربین فقط QR Code را شناسایی می‌کند و فرمت بارکد میله‌ای فعال نیست.</p></div><span class="pw-chip">QR Only</span></div>
-            <div id="pw-qr-reader" class="pw-qr-reader" data-pw-qr-reader></div>
-            <div class="pw-usb-scan">
-                <label for="pw-hardware-qr">ورود از بارکدخوان دستی USB</label>
-                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="QR را اسکن کنید؛ دستگاه پس از خواندن Enter بفرستد" />
-                <small>دستگاه باید روی QR-only تنظیم شود. کدهایی که ساختار QR گارانتی را نداشته باشند به استعلام ارسال نمی‌شوند.</small>
+            <div class="pw-section-head"><div><h2>استعلام با بارکدخوان دستی USB (HID)</h2><p>QR محصول برگشتی با اسکنر فیزیکی خوانده می‌شود و نتیجه به‌صورت خودکار نمایش داده خواهد شد.</p></div><span class="pw-chip">USB HID · QR</span></div>
+            <div class="pw-usb-scan" data-pw-hid-panel>
+                <label for="pw-hardware-qr">وضعیت ورودی اختصاصی اسکنر HID</label>
+                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" aria-label="بافر دریافت خودکار بارکدخوان USB HID" placeholder="آماده دریافت QR از بارکدخوان؛ محصول را اسکن کنید" />
+                <small>این کادر برای تایپ دستی نیست؛ اطلاعات به‌صورت خودکار از اسکنر دریافت می‌شود. اسکنر می‌تواند پس از کد، Enter یا Tab ارسال کند؛ پایان اسکن سریع نیز به‌صورت خودکار تشخیص داده می‌شود.</small>
             </div>
-            <div class="pw-scan-status" id="pw-query-status" aria-live="polite">دوربین را روشن کرده و QR درج‌شده روی محصول را اسکن کنید.</div>
-            <div class="pw-qr-controls"><button type="button" class="pw-btn pw-btn-primary" id="pw-start-camera">شروع دوربین</button><button type="button" class="pw-btn pw-btn-outline" id="pw-stop-camera">توقف دوربین</button></div>
+            <div class="pw-scan-status" id="pw-query-status" aria-live="polite">بارکدخوان USB HID آماده دریافت است؛ QR محصول را اسکن کنید.</div>
             <form asp-action="QueryQr" method="post" data-pw-qr-form data-pw-mode="query">
                 @Html.AntiForgeryToken()<input type="hidden" name="qrCode" />
                 <div class="pw-form-grid pw-query-context">
@@ -29,7 +27,7 @@
         </div>
         <aside class="pw-scan-summary">
             <span>راهنمای استعلام</span>
-            <ol class="pw-inquiry-steps"><li>QR محصول را با دوربین بخوانید.</li><li>سامانه سابقه ثبت یکتای QR را پیدا می‌کند.</li><li>تعداد روزهای سپری‌شده از شروع گارانتی محاسبه می‌شود.</li><li>نتیجه استعلام برای پیگیری‌های بعدی ذخیره می‌شود.</li></ol>
+            <ol class="pw-inquiry-steps"><li>QR محصول را با بارکدخوان دستی USB اسکن کنید.</li><li>سامانه سابقه ثبت یکتای QR را پیدا می‌کند.</li><li>تعداد روزهای سپری‌شده از شروع گارانتی محاسبه می‌شود.</li><li>نتیجه استعلام برای پیگیری‌های بعدی ذخیره می‌شود.</li></ol>
             <a href="/ProductWarranty/InquiryHistory" class="pw-btn pw-btn-outline pw-btn-block">مشاهده سوابق استعلام</a>
         </aside>
     </section>
@@ -44,5 +42,4 @@
         <div class="pw-summary-grid"><div><small>مشتری محموله اولیه</small><strong id="pw-result-customer">—</strong></div><div><small>شماره محموله</small><strong id="pw-result-shipment">—</strong></div><div><small>تاریخ بسته‌بندی</small><strong id="pw-result-package">—</strong></div><div><small>مدت گارانتی تعریف‌شده</small><strong id="pw-result-duration">تعریف نشده</strong></div></div>
     </section>
 </div>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="~/js/product-warranty.js" asp-append-version="true"></script>

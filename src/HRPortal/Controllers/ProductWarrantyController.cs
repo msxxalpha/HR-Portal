@@ -23,6 +23,10 @@ public class ProductWarrantyController(
     private static DateTime NowIran() => MonthlyPerformanceService.NowIran();
 
     private sealed record WarrantyActor(int? EmployeeId, string Name, string UserName, string PersonnelNumber);
+    private sealed record QrDecodeResult(WarrantyProduct? Product, DateTime? PackageDate, string ResultCode, string ErrorMessage)
+    {
+        public bool Success => Product is not null && PackageDate.HasValue;
+    }
 
     private async Task<WarrantyActor> GetActorAsync()
     {
@@ -99,51 +103,88 @@ public class ProductWarrantyController(
         return stream.ToArray();
     }
 
-    private async Task<(WarrantyProduct Product, DateTime PackageDate)?> DecodeQrAsync(string qr)
+    private async Task<QrDecodeResult> DecodeQrAsync(string qr)
     {
-        var normalizedQr = NormalizeDigits(qr);
-        // QR format confirmed from the supplied production sample:
-        // [2-digit product][1 encoded Jalali year][1 encoded Jalali month][2 literal day digits].
-        if (normalizedQr.Length < 6 || normalizedQr.Length > 2800 ||
+        // A production QR contains a six-character product/date prefix followed by
+        // additional trace/serial characters. Keep the whole QR for uniqueness, but
+        // decode only the first six meaningful characters for product and package date.
+        var normalized = NormalizeDigits(qr ?? "");
+        var normalizedQr = new string(normalized.Where(c =>
+            !char.IsWhiteSpace(c) &&
+            !char.IsControl(c) &&
+            CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format).ToArray());
+
+        if (normalizedQr.Length < 6 ||
             !normalizedQr[..2].All(char.IsAsciiDigit) ||
             !char.IsAsciiLetterOrDigit(normalizedQr[2]) ||
             !char.IsAsciiLetter(normalizedQr[3]) ||
             !char.IsAsciiDigit(normalizedQr[4]) ||
             !char.IsAsciiDigit(normalizedQr[5]))
-            return null;
+        {
+            return new QrDecodeResult(null, null, "InvalidStructure",
+                "ساختار QR معتبر نیست؛ شش نویسه ابتدایی باید شامل کد دو رقمی محصول، کد سال، حرف ماه و روز دو رقمی باشد.");
+        }
 
-        var productCode = normalizedQr[..2];
+        var prefix = normalizedQr[..6];
+        var productCode = prefix[..2];
+        var yearCode = prefix.Substring(2, 1).ToUpperInvariant();
+        var monthCode = prefix.Substring(3, 1).ToUpperInvariant();
+        var dayText = prefix.Substring(4, 2);
+
         var product = await db.ProductWarrantyProducts.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Code == productCode && x.IsActive);
-        if (product is null) return null;
+            .FirstOrDefaultAsync(x => x.IsActive && x.Code.Trim() == productCode);
+        if (product is null)
+        {
+            return new QrDecodeResult(null, null, "ProductNotFound",
+                $"کد محصول «{productCode}» در فهرست محصولات فعال پیدا نشد؛ وضعیت فعال‌بودن محصول را بررسی کنید.");
+        }
 
-        var yearCode = normalizedQr.Substring(2, 1).ToUpperInvariant();
-        var monthCode = normalizedQr.Substring(3, 1).ToUpperInvariant();
-        var dayText = normalizedQr.Substring(4, 2);
-
-        // Only year and month use coding tables. The last two QR characters
-        // are already the literal day-of-month and must not be decoded.
-        if (!int.TryParse(dayText, NumberStyles.None, CultureInfo.InvariantCulture, out var day))
-            return null;
-
+        // Match normalized values in memory so lower/upper-case and accidental
+        // padding in existing imported rows do not make a valid QR fail.
         var mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
             .Where(x => x.IsActive &&
-                ((x.CodeType == WarrantyDateCodeTypes.Year && x.EncodedCode == yearCode) ||
-                 (x.CodeType == WarrantyDateCodeTypes.Month && x.EncodedCode == monthCode)))
+                (x.CodeType == WarrantyDateCodeTypes.Year || x.CodeType == WarrantyDateCodeTypes.Month))
             .ToListAsync();
 
-        var year = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Year)?.DecodedValue;
-        var month = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Month)?.DecodedValue;
-        if (!year.HasValue || !month.HasValue) return null;
+        static string NormalizeMapCode(string? value) =>
+            NormalizeDigits(value ?? "").Trim().ToUpperInvariant();
+
+        var yearMap = mappings.FirstOrDefault(x =>
+            string.Equals(x.CodeType?.Trim(), WarrantyDateCodeTypes.Year, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(NormalizeMapCode(x.EncodedCode), yearCode, StringComparison.OrdinalIgnoreCase));
+        if (yearMap is null)
+        {
+            return new QrDecodeResult(null, null, "YearMappingMissing",
+                $"برای کد سال «{yearCode}» نگاشت فعال در گروه سال جدول رمزگشایی وجود ندارد.");
+        }
+
+        var monthMap = mappings.FirstOrDefault(x =>
+            string.Equals(x.CodeType?.Trim(), WarrantyDateCodeTypes.Month, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(NormalizeMapCode(x.EncodedCode), monthCode, StringComparison.OrdinalIgnoreCase));
+        if (monthMap is null)
+        {
+            return new QrDecodeResult(null, null, "MonthMappingMissing",
+                $"برای کد ماه «{monthCode}» نگاشت فعال در گروه ماه جدول رمزگشایی وجود ندارد.");
+        }
+
+        var year = yearMap.DecodedValue;
+        var month = monthMap.DecodedValue;
+        if (!int.TryParse(dayText, NumberStyles.None, CultureInfo.InvariantCulture, out var day) ||
+            year is < 1 or > 9378 || month is < 1 or > 12 || day is < 1 or > 31)
+        {
+            return new QrDecodeResult(null, null, "InvalidPackageDate",
+                $"تاریخ رمزگشایی‌شده معتبر نیست (سال {year}، ماه {month}، روز {dayText}).");
+        }
 
         try
         {
-            var packageDate = new PersianCalendar().ToDateTime(year.Value, month.Value, day, 0, 0, 0, 0);
-            return (product, packageDate.Date);
+            var packageDate = new PersianCalendar().ToDateTime(year, month, day, 0, 0, 0, 0);
+            return new QrDecodeResult(product, packageDate.Date, "Accepted", "");
         }
         catch (ArgumentOutOfRangeException)
         {
-            return null;
+            return new QrDecodeResult(null, null, "InvalidPackageDate",
+                $"تاریخ بسته‌بندی حاصل از QR معتبر نیست: {year:0000}/{month:00}/{day:00}.");
         }
     }
 
@@ -1076,10 +1117,10 @@ public class ProductWarrantyController(
         }
 
         var decoded = await DecodeQrAsync(qr);
-        if (decoded is null)
+        if (!decoded.Success)
         {
-            const string message = "ساختار QR، کد محصول یا جدول رمزگشایی تاریخ معتبر نیست؛ کد ثبت نشد.";
-            await RecordRejectedAsync("Invalid", message);
+            var message = decoded.ErrorMessage + " کد ثبت نشد.";
+            await RecordRejectedAsync(decoded.ResultCode, message);
             return Json(new { ok = false, message });
         }
 
@@ -1098,13 +1139,13 @@ public class ProductWarrantyController(
             return Json(new { ok = false, message });
         }
 
-        var product = decoded.Value.Product;
+        var product = decoded.Product!;
         var registration = new WarrantyRegistration
         {
             ShipmentId = shipmentId, ProductId = product.Id,
             QrHash = hash, QrProtected = protectedQr,
             ProductCodeSnapshot = product.Code, ProductTitleSnapshot = product.Title,
-            PackageDate = decoded.Value.PackageDate,
+            PackageDate = decoded.PackageDate!.Value,
             WarrantyStartDate = NowIran().Date,
             ScannedAtUtc = DateTime.UtcNow,
             ScannedByEmployeeId = actor.EmployeeId, ScannedByName = actor.Name,

@@ -119,7 +119,7 @@ public class ProductWarrantyController(
 
         var yearCode = normalizedQr.Substring(2, 1).ToUpperInvariant();
         var monthCode = normalizedQr.Substring(3, 1).ToUpperInvariant();
-        var dayCode = normalizedQr.Substring(4, 2);
+        var dayCode = normalizedQr.Substring(4, 2).ToUpperInvariant();
 
         var mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
             .Where(x => x.IsActive &&

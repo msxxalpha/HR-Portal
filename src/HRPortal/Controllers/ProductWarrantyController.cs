@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
+using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -85,7 +86,7 @@ public class ProductWarrantyController(
         if (qr.Length < 6 || qr.Length > 2800 ||
             !qr[..2].All(char.IsAsciiDigit) ||
             !char.IsAsciiDigit(qr[2]) ||
-            !char.IsAsciiLetter(qr[3]) ||
+            !char.IsLetter(qr[3]) ||
             !char.IsAsciiDigit(qr[4]) || !char.IsAsciiDigit(qr[5]))
             return null;
 
@@ -305,6 +306,29 @@ public class ProductWarrantyController(
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
     [RequestSizeLimit(10_000_000)]
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteCustomer(int id)
+    {
+        var item = await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        var inUse = await db.ProductWarrantyShipments.AnyAsync(x => x.CustomerId == id) ||
+                    await db.ProductWarrantyInquiryLogs.AnyAsync(x => x.CustomerId == id);
+        if (inUse)
+        {
+            item.IsActive = false;
+            item.UpdatedAtUtc = DateTime.UtcNow;
+            TempData["Success"] = "این مشتری سابقه محموله یا استعلام دارد؛ برای حفظ سوابق، به‌جای حذف غیرفعال شد.";
+        }
+        else
+        {
+            db.ProductWarrantyCustomers.Remove(item);
+            TempData["Success"] = "مشتری حذف شد.";
+        }
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("حذف یا غیرفعال‌سازی مشتری گارانتی", "ProductWarrantyCustomer", id.ToString(), item.Name);
+        return RedirectToAction(nameof(Customers));
+    }
+
     public async Task<IActionResult> ImportCustomers(IFormFile? file)
     {
         if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -438,6 +462,28 @@ public class ProductWarrantyController(
 
     [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
     [RequestSizeLimit(10_000_000)]
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteProduct(int id)
+    {
+        var item = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        var inUse = await db.ProductWarrantyRegistrations.AnyAsync(x => x.ProductId == id);
+        if (inUse)
+        {
+            item.IsActive = false;
+            item.UpdatedAtUtc = DateTime.UtcNow;
+            TempData["ImportMessage"] = "این محصول سابقه شروع گارانتی دارد؛ برای حفظ سوابق، به‌جای حذف غیرفعال شد.";
+        }
+        else
+        {
+            db.ProductWarrantyProducts.Remove(item);
+            TempData["ImportMessage"] = "محصول حذف شد.";
+        }
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("حذف یا غیرفعال‌سازی محصول گارانتی", "ProductWarrantyProduct", id.ToString(), item.Code + " - " + item.Title);
+        return RedirectToAction(nameof(Products));
+    }
+
     public async Task<IActionResult> ImportProducts(IFormFile? file)
     {
         if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
@@ -464,6 +510,7 @@ public class ProductWarrantyController(
         for (var row = 2; row <= lastRow; row++)
         {
             var code = Cell(ws, row, codeCol);
+            if (code.Length == 1 && char.IsAsciiDigit(code[0])) code = "0" + code;
             var title = Cell(ws, row, titleCol);
             if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(title)) continue;
             if (code.Length != 2 || !code.All(char.IsAsciiDigit) || title.Length == 0)
@@ -533,8 +580,11 @@ public class ProductWarrantyController(
             WarrantyDateCodeTypes.Day => 2,
             _ => 0
         };
-        if (expectedLength == 0 || input.EncodedCode.Length != expectedLength)
-            ModelState.AddModelError("EncodedCode", "نوع کد یا طول کد رمزگذاری‌شده معتبر نیست.");
+        if (expectedLength == 0 || input.EncodedCode.Length != expectedLength ||
+            (input.CodeType == WarrantyDateCodeTypes.Year && !input.EncodedCode.All(char.IsAsciiDigit)) ||
+            (input.CodeType == WarrantyDateCodeTypes.Month && !input.EncodedCode.All(char.IsLetter)) ||
+            (input.CodeType == WarrantyDateCodeTypes.Day && !input.EncodedCode.All(char.IsAsciiDigit)))
+            ModelState.AddModelError("EncodedCode", "نوع، طول یا قالب کد رمزگذاری‌شده معتبر نیست.");
         if (input.CodeType == WarrantyDateCodeTypes.Year && input.DecodedValue is < 1300 or > 1500)
             ModelState.AddModelError("DecodedValue", "سال رمزگشایی‌شده باید سال شمسی معتبر باشد.");
         if (input.CodeType == WarrantyDateCodeTypes.Month && input.DecodedValue is < 1 or > 12)
@@ -618,6 +668,7 @@ public class ProductWarrantyController(
                 _ => ""
             };
             var code = Cell(ws, row, codeCol).ToUpperInvariant();
+            if ((rawType is "روز" or "Day") && code.Length == 1 && char.IsAsciiDigit(code[0])) code = "0" + code;
             if (string.IsNullOrWhiteSpace(rawType) && string.IsNullOrWhiteSpace(code)) continue;
             if (!int.TryParse(Cell(ws, row, valueCol), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
             {
@@ -745,13 +796,6 @@ public class ProductWarrantyController(
     [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
     public async Task<IActionResult> ScanQr(int shipmentId, string? qrCode)
     {
-        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == shipmentId);
-        if (shipment is null) return Json(new { ok = false, message = "محموله موردنظر پیدا نشد." });
-
-        if (shipment.Status != WarrantyShipmentStatuses.Draft)
-            return Json(new { ok = false, message = "این محموله بسته شده و امکان ثبت QR جدید ندارد." });
-
         var qr = (qrCode ?? "").Trim();
         if (qr.Length == 0 || qr.Length > 2800)
             return Json(new { ok = false, message = "محتوای QR خالی یا بیش از حد مجاز است." });
@@ -761,25 +805,37 @@ public class ProductWarrantyController(
         var productCode = qr.Length >= 2 ? qr[..2] : "";
         var actor = await GetActorAsync();
 
+        // Serializable isolation protects global QR uniqueness and shipment capacity
+        // from two concurrent scanner requests.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null)
+            return Json(new { ok = false, message = "محموله موردنظر پیدا نشد." });
+        if (shipment.Status != WarrantyShipmentStatuses.Draft)
+            return Json(new { ok = false, message = "این محموله بسته شده و امکان ثبت QR جدید ندارد." });
+
         async Task RecordRejectedAsync(string code, string message)
         {
             db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
                 shipmentId, hash, protectedQr, code, message, productCode, actor));
             await db.SaveChangesAsync();
-            await audit.WriteAsync("تلاش ناموفق اسکن QR گارانتی", "ProductWarrantyScanAttempt", shipmentId.ToString(), code + ": " + message);
+            await transaction.CommitAsync();
+            await audit.WriteAsync("تلاش ناموفق اسکن QR گارانتی", "ProductWarrantyScanAttempt",
+                shipmentId.ToString(), code + ": " + message);
         }
 
         var decoded = await DecodeQrAsync(qr);
         if (decoded is null)
         {
-            var message = "ساختار QR، کد محصول یا جدول رمزگشایی تاریخ معتبر نیست؛ کد ثبت نشد.";
+            const string message = "ساختار QR، کد محصول یا جدول رمزگشایی تاریخ معتبر نیست؛ کد ثبت نشد.";
             await RecordRejectedAsync("Invalid", message);
             return Json(new { ok = false, message });
         }
 
         if (await db.ProductWarrantyRegistrations.AnyAsync(x => x.QrHash == hash))
         {
-            var message = "این QR قبلاً برای شروع گارانتی ثبت شده است؛ ثبت تکراری انجام نشد.";
+            const string message = "این QR قبلاً برای شروع گارانتی ثبت شده است؛ ثبت تکراری انجام نشد.";
             await RecordRejectedAsync("Duplicate", message);
             return Json(new { ok = false, message });
         }
@@ -787,7 +843,7 @@ public class ProductWarrantyController(
         var registeredCount = await db.ProductWarrantyRegistrations.CountAsync(x => x.ShipmentId == shipmentId);
         if (registeredCount >= shipment.DeclaredQuantity)
         {
-            var message = "تعداد QRهای ثبت‌شده به سقف تعداد محموله رسیده است.";
+            const string message = "تعداد QRهای ثبت‌شده به سقف تعداد محموله رسیده است.";
             await RecordRejectedAsync("QuantityLimit", message);
             return Json(new { ok = false, message });
         }
@@ -808,24 +864,8 @@ public class ProductWarrantyController(
         db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
             shipmentId, hash, protectedQr, "Accepted", "QR با موفقیت ثبت شد.",
             product.Code, actor, registration));
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException)
-        {
-            db.ChangeTracker.Clear();
-            if (await db.ProductWarrantyRegistrations.AnyAsync(x => x.QrHash == hash))
-            {
-                db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
-                    shipmentId, hash, protectedQr, "Duplicate",
-                    "این QR هم‌زمان در عملیات دیگری ثبت شده است؛ ثبت مجدد انجام نشد.",
-                    productCode, actor));
-                await db.SaveChangesAsync();
-                return Json(new { ok = false, message = "این QR قبلاً ثبت شده است؛ ثبت تکراری انجام نشد." });
-            }
-            throw;
-        }
+        await db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         await audit.WriteAsync("ثبت شروع گارانتی محصول با QR", "ProductWarrantyRegistration",
             registration.Id.ToString(), product.Code + " - " + product.Title + " / " + PersianDateService.Format(registration.WarrantyStartDate));
@@ -870,18 +910,24 @@ public class ProductWarrantyController(
     [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmShipment(int shipmentId)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var shipment = await db.ProductWarrantyShipments.Include(x => x.Registrations)
             .FirstOrDefaultAsync(x => x.Id == shipmentId);
         if (shipment is null) return NotFound();
         if (shipment.Status != WarrantyShipmentStatuses.Draft)
+        {
+            await transaction.RollbackAsync();
             return RedirectToAction(nameof(Details), new { id = shipmentId });
+        }
         if (shipment.Registrations.Count == 0)
         {
+            await transaction.RollbackAsync();
             TempData["Error"] = "برای تأیید محموله، حداقل یک QR معتبر باید ثبت شده باشد.";
             return RedirectToAction(nameof(Preview), new { shipmentId });
         }
         if (shipment.Registrations.Count > shipment.DeclaredQuantity)
         {
+            await transaction.RollbackAsync();
             TempData["Error"] = "تعداد QR ثبت‌شده از تعداد اعلامی محموله بیشتر است و تأیید امکان‌پذیر نیست.";
             return RedirectToAction(nameof(Preview), new { shipmentId });
         }
@@ -892,11 +938,15 @@ public class ProductWarrantyController(
         shipment.ConfirmedByEmployeeId = actor.EmployeeId;
         shipment.ConfirmedByName = actor.Name;
         await db.SaveChangesAsync();
-        await audit.WriteAsync("تأیید نهایی محموله شروع گارانتی", "ProductWarrantyShipment", shipment.Id.ToString(),
-            shipment.ShipmentNumber + " / " + shipment.Registrations.Count + " QR");
+        await transaction.CommitAsync();
+
+        await audit.WriteAsync("تأیید نهایی محموله شروع گارانتی", "ProductWarrantyShipment",
+            shipment.Id.ToString(), shipment.ShipmentNumber + " / " + shipment.Registrations.Count + " QR");
         TempData["Success"] = "محموله نهایی شد و شروع گارانتی QRهای ثبت‌شده قطعی گردید.";
         return RedirectToAction(nameof(Details), new { id = shipment.Id });
     }
+
+
 
     [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
     public async Task<IActionResult> Details(int id)
@@ -929,7 +979,8 @@ public class ProductWarrantyController(
         var actor = await GetActorAsync();
         var registration = await db.ProductWarrantyRegistrations.AsNoTracking()
             .Include(x => x.Product).Include(x => x.Shipment).ThenInclude(x => x.Customer)
-            .FirstOrDefaultAsync(x => x.QrHash == hash);
+            .FirstOrDefaultAsync(x => x.QrHash == hash &&
+                x.Shipment.Status == WarrantyShipmentStatuses.Confirmed);
         var selectedCustomerId = customerId.HasValue &&
             await db.ProductWarrantyCustomers.AnyAsync(x => x.Id == customerId.Value)
                 ? customerId : null;

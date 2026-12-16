@@ -102,14 +102,14 @@ public class ProductWarrantyController(
     private async Task<(WarrantyProduct Product, DateTime PackageDate)?> DecodeQrAsync(string qr)
     {
         var normalizedQr = NormalizeDigits(qr);
-        // Year/month/day symbols are encoded independently; all four positions
-        // after the two-digit product code may therefore be alphanumeric.
+        // QR format confirmed from the supplied production sample:
+        // [2-digit product][1 encoded Jalali year][1 encoded Jalali month][2 literal day digits].
         if (normalizedQr.Length < 6 || normalizedQr.Length > 2800 ||
             !normalizedQr[..2].All(char.IsAsciiDigit) ||
             !char.IsAsciiLetterOrDigit(normalizedQr[2]) ||
             !char.IsAsciiLetter(normalizedQr[3]) ||
-            !char.IsAsciiLetterOrDigit(normalizedQr[4]) ||
-            !char.IsAsciiLetterOrDigit(normalizedQr[5]))
+            !char.IsAsciiDigit(normalizedQr[4]) ||
+            !char.IsAsciiDigit(normalizedQr[5]))
             return null;
 
         var productCode = normalizedQr[..2];
@@ -119,23 +119,26 @@ public class ProductWarrantyController(
 
         var yearCode = normalizedQr.Substring(2, 1).ToUpperInvariant();
         var monthCode = normalizedQr.Substring(3, 1).ToUpperInvariant();
-        var dayCode = normalizedQr.Substring(4, 2).ToUpperInvariant();
+        var dayText = normalizedQr.Substring(4, 2);
+
+        // Only year and month use coding tables. The last two QR characters
+        // are already the literal day-of-month and must not be decoded.
+        if (!int.TryParse(dayText, NumberStyles.None, CultureInfo.InvariantCulture, out var day))
+            return null;
 
         var mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
             .Where(x => x.IsActive &&
                 ((x.CodeType == WarrantyDateCodeTypes.Year && x.EncodedCode == yearCode) ||
-                 (x.CodeType == WarrantyDateCodeTypes.Month && x.EncodedCode == monthCode) ||
-                 (x.CodeType == WarrantyDateCodeTypes.Day && x.EncodedCode == dayCode)))
+                 (x.CodeType == WarrantyDateCodeTypes.Month && x.EncodedCode == monthCode)))
             .ToListAsync();
 
         var year = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Year)?.DecodedValue;
         var month = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Month)?.DecodedValue;
-        var day = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Day)?.DecodedValue;
-        if (!year.HasValue || !month.HasValue || !day.HasValue) return null;
+        if (!year.HasValue || !month.HasValue) return null;
 
         try
         {
-            var packageDate = new PersianCalendar().ToDateTime(year.Value, month.Value, day.Value, 0, 0, 0, 0);
+            var packageDate = new PersianCalendar().ToDateTime(year.Value, month.Value, day, 0, 0, 0, 0);
             return (product, packageDate.Date);
         }
         catch (ArgumentOutOfRangeException)

@@ -9,15 +9,13 @@
     <div class="pw-steps"><span class="is-done"><b>✓</b> اطلاعات محموله</span><i></i><span class="is-current"><b>۲</b> اسکن QR محصولات</span><i></i><span><b>۳</b> پیش‌نمایش و تأیید</span></div>
     <section class="pw-card pw-scan-layout">
         <div class="pw-scan-main">
-            <div class="pw-section-head"><div><h2>بارکدخوان QR اختصاصی</h2><p>اسکن دوربین فقط روی قالب QR فعال است؛ بارکدهای میله‌ای توسط این اسکنر پشتیبانی و خوانده نمی‌شوند.</p></div><span class="pw-chip">فقط QR Code</span></div>
-            <div class="pw-qr-reader" id="pw-qr-reader" data-pw-qr-reader></div>
+            <div class="pw-section-head"><div><h2>بارکدخوان دستی USB</h2><p>ورودی در حالت آماده‌به‌کار قرار می‌گیرد؛ پس از هر اسکن، QR بررسی و در صورت معتبر بودن ثبت می‌شود.</p></div><span class="pw-chip">USB · QR Only</span></div>
             <div class="pw-usb-scan">
-                <label for="pw-hardware-qr">ورود از بارکدخوان دستی USB</label>
-                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" placeholder="QR را اسکن کنید؛ دستگاه پس از خواندن Enter بفرستد" />
-                <small>برای جلوگیری از پذیرش بارکدهای میله‌ای، دستگاه را در حالت QR-only تنظیم کنید. ورودی فقط با ساختار QR گارانتی پذیرفته می‌شود.</small>
+                <label for="pw-hardware-qr">ورودی بارکدخوان (USB HID / Keyboard)</label>
+                <input id="pw-hardware-qr" type="text" data-pw-qr-input autofocus maxlength="2800" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="none" aria-label="ورودی بارکدخوان USB" placeholder="بارکدخوان را روی QR بگیرید؛ پسوند Enter ارسال شود" />
+                <div class="pw-usb-scan-actions"><button type="button" class="pw-btn pw-btn-primary" id="pw-focus-scanner">فعال‌سازی ورودی بارکدخوان</button><small>دستگاه باید در حالت USB HID / Keyboard و ترجیحاً با پسوند Enter تنظیم باشد. فقط محتوای منطبق با قالب QR گارانتی پذیرفته می‌شود.</small></div>
             </div>
-            <div class="pw-scan-status" id="pw-scan-status" aria-live="polite">برای شروع، دسترسی دوربین را تأیید کنید و QR محصول را مقابل دوربین قرار دهید.</div>
-            <div class="pw-qr-controls"><button type="button" class="pw-btn pw-btn-primary" id="pw-start-camera">شروع / اتصال مجدد دوربین</button><button type="button" class="pw-btn pw-btn-outline" id="pw-stop-camera">توقف دوربین</button></div>
+            <div class="pw-scan-status" id="pw-scan-status" aria-live="polite">بارکدخوان USB آماده است؛ QR محصول را اسکن کنید.</div>
             <form asp-action="ScanQr" method="post" data-pw-qr-form data-pw-mode="scan" data-pw-shipment="@Model.Shipment.Id">
                 @Html.AntiForgeryToken()<input type="hidden" name="shipmentId" value="@Model.Shipment.Id" /><input type="hidden" name="qrCode" />
             </form>
@@ -34,8 +32,7 @@
     </section>
     <section class="pw-card">
         <div class="pw-section-head"><div><h2>ردیف‌های ثبت‌شده</h2><p>برای هر QR فقط یک شروع گارانتی یکتا ثبت می‌شود.</p></div><span class="pw-chip"><span id="pw-table-count">@Model.Registrations.Count</span> ردیف</span></div>
-        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در محصولات ثبت‌شده..." /></div>
-        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در QRها و محصولات ثبت‌شده..." /><span class="pw-muted">فهرست زنده اسکن‌ها</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در محصولات و اسکن‌های ثبت‌شده..." /><span class="pw-muted">فهرست زنده اسکن‌ها</span></div>
         <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="25">
             <thead><tr><th>ردیف</th><th>کد محصول</th><th>عنوان محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان ثبت</th></tr></thead>
             <tbody id="pw-registration-rows">
@@ -46,5 +43,4 @@
     </section>
     <div class="pw-footer-actions"><a class="pw-btn pw-btn-outline" href="/ProductWarranty/CreateShipment">بازگشت به مرحله قبل</a><a class="pw-btn pw-btn-primary" href="/ProductWarranty/Preview?shipmentId=@Model.Shipment.Id">پایان اسکن و مشاهده پیش‌نمایش ←</a></div>
 </div>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="~/js/product-warranty.js" asp-append-version="true"></script>

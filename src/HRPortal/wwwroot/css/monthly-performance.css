@@ -161,13 +161,3 @@
  .mp .mp-action-form{grid-template-columns:1fr}
  .mp .mp-action-wide,.mp .mp-action-meta,.mp .mp-action-create-heading{grid-column:auto}
 }
-
-
-/* Evaluator employee-table pagination */
-.mp .mp-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #e8edf3}
-.mp .mp-page-info,.mp .mp-page-number{font-size:.82rem;color:#64748b;font-variant-numeric:tabular-nums}
-.mp .mp-page-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.mp .mp-page-actions label{display:flex;align-items:center;gap:7px;color:#475569;font-size:.8rem}
-.mp .mp-page-actions select{min-width:72px;padding:6px 8px}
-.mp .mp-page-actions button:disabled{opacity:.45;cursor:not-allowed}
-@media(max-width:600px){.mp .mp-pagination{align-items:flex-start}.mp .mp-page-actions{width:100%;justify-content:space-between}}

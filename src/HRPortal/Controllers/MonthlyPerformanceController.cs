@@ -5,7 +5,6 @@ using HRPortal.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Globalization;
 
 namespace HRPortal.Controllers;
 
@@ -175,42 +174,13 @@ public class MonthlyPerformanceController(
     }
 
     [HttpPost, Authorize(Policy = "MonthlyPerformance.Evaluate"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> Save(int employeeId, int periodId,
-        List<MonthlyPerformanceScoreInput>? scores, string? reason, string? expectedVersion)
+    public async Task<IActionResult> Save(int employeeId, int periodId, Dictionary<int, decimal> scores,
+        Dictionary<int, string?>? notes, string? reason, string? expectedVersion)
     {
         if (!TryEmployee(out var actor) || !await performance.IsEvaluatorAsync(actor)) return Forbid();
-
-        // Parse the posted values explicitly using invariant formatting. This avoids
-        // culture-sensitive decimal binding silently turning an entered score into 0.
-        if (scores is null || scores.Count == 0)
-        {
-            TempData["Error"] = "امتیاز سؤالات از فرم دریافت نشد؛ صفحه را دوباره باز کنید و ثبت را تکرار کنید.";
-            return RedirectToAction(nameof(Evaluate), new { employeeId, periodId });
-        }
-
-        var enteredScores = new Dictionary<int, decimal>();
-        var notes = new Dictionary<int, string?>();
-        foreach (var item in scores)
-        {
-            if (item.QuestionId <= 0 ||
-                !decimal.TryParse(item.Score, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedScore))
-            {
-                TempData["Error"] = "یکی از امتیازهای فرم معتبر نیست؛ هیچ تغییری ذخیره نشد.";
-                return RedirectToAction(nameof(Evaluate), new { employeeId, periodId });
-            }
-
-            if (!enteredScores.TryAdd(item.QuestionId, parsedScore))
-            {
-                TempData["Error"] = "شناسه یکی از سؤالات در فرم تکراری است؛ هیچ تغییری ذخیره نشد.";
-                return RedirectToAction(nameof(Evaluate), new { employeeId, periodId });
-            }
-
-            notes[item.QuestionId] = item.Note;
-        }
-
         try
         {
-            await performance.SaveAsync(actor, employeeId, periodId, enteredScores, notes, reason, expectedVersion: expectedVersion);
+            await performance.SaveAsync(actor, employeeId, periodId, scores, notes, reason, expectedVersion: expectedVersion);
             TempData["Success"] = "امتیازها ثبت و جمع نهایی محاسبه شد. تغییرات در تاریخچه قابل مشاهده‌اند.";
         }
         catch (UnauthorizedAccessException) { return Forbid(); }
@@ -247,7 +217,7 @@ public class MonthlyPerformanceController(
         }
         catch (InvalidOperationException e) { TempData["Error"] = e.Message; }
 
-        return RedirectToAction(nameof(Dashboard), new { periodId });
+        return RedirectToAction(nameof(Evaluate), new { employeeId, periodId });
     }
 
     [HttpPost, Authorize(Policy = "MonthlyPerformance.Evaluate"), ValidateAntiForgeryToken]

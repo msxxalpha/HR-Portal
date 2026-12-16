@@ -1,0 +1,15 @@
+@model WarrantyShipmentsVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "فهرست محموله‌های گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">حوزه بازرگانی / گارانتی</span><h1>فهرست محموله‌ها</h1><p>مشاهده پیش‌نویس‌ها، محموله‌های قطعی و تعداد QRهای ثبت‌شده</p></div><a class="pw-btn pw-btn-primary" href="/ProductWarranty/CreateShipment">＋ ثبت محموله جدید</a></section>
+    <section class="pw-card"><div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در شماره، مشتری، حواله و وضعیت..." /><span class="pw-chip">آخرین @Model.Shipments.Count محموله</span></div>
+    <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="25"><thead><tr><th>شماره محموله</th><th>مشتری</th><th>تاریخ ارسال</th><th>حواله انبار</th><th>تعداد ثبت‌شده</th><th>وضعیت</th><th>جزئیات</th></tr></thead><tbody>
+    @foreach(var s in Model.Shipments){<tr><td><strong>@s.ShipmentNumber</strong></td><td>@s.Customer.Name</td><td>@HRPortal.Services.PersianDateService.Format(s.ShipmentDate)</td><td>@s.WarehouseVoucherNumber</td><td>@Model.RegisteredCounts.GetValueOrDefault(s.Id) از @s.DeclaredQuantity</td><td><span class="pw-status @(s.Status==WarrantyShipmentStatuses.Confirmed?"pw-status-on":"pw-status-off")">@WarrantyShipmentStatuses.ToPersian(s.Status)</span></td><td><a class="pw-btn pw-btn-small pw-btn-outline" href="/ProductWarranty/Details/@s.Id">مشاهده</a></td></tr>}
+    @if(Model.Shipments.Count==0){<tr><td colspan="7" class="pw-empty-cell">هنوز محموله‌ای ثبت نشده است.</td></tr>}
+    </tbody></table></div></section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

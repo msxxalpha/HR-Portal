@@ -1,0 +1,39 @@
+@model List<WarrantyCustomer>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مدیریت مشتریان گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">حوزه بازرگانی / گارانتی</span><h1>مدیریت مشتریان</h1><p>اطلاعات مشتریان و گیرندگان محموله‌های محصولات</p></div><a class="pw-btn pw-btn-primary" href="/ProductWarranty/CustomerForm">＋ مشتری جدید</a></section>
+    @if (TempData["Success"] != null) { <div class="pw-alert pw-alert-success">@TempData["Success"]</div> }
+    @if (ViewBag.ImportMessage != null) { <div class="pw-alert">@ViewBag.ImportMessage</div> }
+    <section class="pw-card">
+        <div class="pw-import-panel">
+            <div><strong>ورود گروهی مشتریان از Excel</strong><small>قالب استاندارد را دریافت و سپس فایل تکمیل‌شده با پسوند xlsx را بارگذاری کنید.</small></div>
+            <a class="pw-btn pw-btn-outline" href="/ProductWarranty/CustomerTemplate">دریافت قالب Excel</a>
+            <form asp-action="ImportCustomers" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <input type="file" name="file" accept=".xlsx" required />
+                <button class="pw-btn pw-btn-primary" type="submit">بارگذاری و ورود اطلاعات</button>
+            </form>
+        </div>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>فهرست مشتریان</h2><p>جستجو، مرتب‌سازی و صفحه‌بندی فهرست</p></div><span class="pw-chip">@Model.Count.ToString("N0") مشتری</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در نام، کد، تلفن و اطلاعات مشتری..." /><span class="pw-muted">برای مرتب‌سازی روی عنوان ستون کلیک کنید.</span></div>
+        <div class="pw-table-wrap">
+            <table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="10">
+                <thead><tr><th>کد مشتری</th><th>نام مشتری</th><th>رابط</th><th>تلفن</th><th>ایمیل</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr><td>@(string.IsNullOrWhiteSpace(c.CustomerCode) ? "—" : c.CustomerCode)</td><td><strong>@c.Name</strong></td><td>@c.ContactPerson</td><td>@c.Phone</td><td>@c.Email</td><td><span class="pw-status @(c.IsActive ? "pw-status-on" : "pw-status-off")">@(c.IsActive ? "فعال" : "غیرفعال")</span></td><td><div class="pw-actions"><a class="pw-btn pw-btn-small pw-btn-outline" href="/ProductWarranty/CustomerForm/@c.Id">ویرایش</a>@if(c.IsActive){<form asp-action="DeactivateCustomer" method="post" onsubmit="return confirm('مشتری غیرفعال شود؟ سوابق قبلی حفظ خواهند شد.');">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" /><button class="pw-btn pw-btn-small pw-btn-danger" type="submit">غیرفعال‌سازی</button></form>}</div></td></tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="7" class="pw-empty-cell">هنوز مشتری‌ای ثبت نشده است.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

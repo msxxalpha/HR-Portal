@@ -1,0 +1,23 @@
+@model List<WarrantyInquiryLog>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "سوابق استعلام گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">گزارش‌ها / گارانتی</span><h1>سوابق استعلام گارانتی</h1><p>هر بار درخواست استعلام با تاریخ، نتیجه و هویت کاربر ثبت می‌شود.</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Inquiry">استعلام جدید</a></section>
+    <section class="pw-card">
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در کاربر، مرجع، وضعیت و محصول..." /><span class="pw-chip">آخرین @Model.Count استعلام</span></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="25">
+            <thead><tr><th>تاریخ و ساعت</th><th>محصول</th><th>مرجع برگشت</th><th>نتیجه</th><th>روز سپری‌شده</th><th>وضعیت گارانتی</th><th>استعلام‌کننده</th></tr></thead>
+            <tbody>
+            @foreach(var q in Model)
+            {
+                <tr><td>@HRPortal.Services.PersianDateService.FormatDateTime(HRPortal.Services.PersianDateService.ToTehran(q.QueriedAtUtc))</td><td>@(q.Registration?.ProductTitleSnapshot ?? "QR ناشناخته")</td><td>@q.ReturnReference</td><td><span class="pw-status @(q.ResultCode=="Found"?"pw-status-on":"pw-status-off")">@(q.ResultCode=="Found"?"یافت شد":"یافت نشد")</span></td><td>@(q.ElapsedDays?.ToString("N0") ?? "—")</td><td>@(q.IsWithinWarranty.HasValue ? (q.IsWithinWarranty.Value?"معتبر":"منقضی") : "نامشخص")</td><td>@q.QueriedByName</td></tr>
+            }
+            @if(Model.Count==0){<tr><td colspan="7" class="pw-empty-cell">هنوز استعلامی ثبت نشده است.</td></tr>}
+            </tbody>
+        </table></div>
+    </section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

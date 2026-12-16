@@ -62,6 +62,14 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<EngineeringDocumentType> EngineeringDocumentTypes => Set<EngineeringDocumentType>();
     public DbSet<EngineeringDocument> EngineeringDocuments => Set<EngineeringDocument>();
     public DbSet<EngineeringDocumentVersion> EngineeringDocumentVersions => Set<EngineeringDocumentVersion>();
+    public DbSet<WarrantyCustomer> ProductWarrantyCustomers => Set<WarrantyCustomer>();
+    public DbSet<WarrantyProduct> ProductWarrantyProducts => Set<WarrantyProduct>();
+    public DbSet<WarrantyDateCodeMapping> ProductWarrantyDateCodeMappings => Set<WarrantyDateCodeMapping>();
+    public DbSet<WarrantyShipment> ProductWarrantyShipments => Set<WarrantyShipment>();
+    public DbSet<WarrantyRegistration> ProductWarrantyRegistrations => Set<WarrantyRegistration>();
+    public DbSet<WarrantyScanAttempt> ProductWarrantyScanAttempts => Set<WarrantyScanAttempt>();
+    public DbSet<WarrantyInquiryLog> ProductWarrantyInquiryLogs => Set<WarrantyInquiryLog>();
+
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -598,6 +606,109 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.HasIndex(x => x.EngineeringDocumentId).IsUnique().HasFilter("[IsCurrent] = 1").HasDatabaseName("UX_EngineeringDocumentVersions_Current");
             e.HasOne(x => x.Document).WithMany(x => x.Versions).HasForeignKey(x => x.EngineeringDocumentId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<WarrantyCustomer>(e =>
+        {
+            e.ToTable("ProductWarrantyCustomers");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CustomerCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ContactPerson).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Phone).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Address).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => x.CustomerCode).IsUnique().HasFilter("[CustomerCode] <> N''").HasDatabaseName("UX_ProductWarrantyCustomers_Code");
+            e.HasIndex(x => new { x.Name, x.IsActive }).HasDatabaseName("IX_ProductWarrantyCustomers_Name");
+        });
+        modelBuilder.Entity<WarrantyProduct>(e =>
+        {
+            e.ToTable("ProductWarrantyProducts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(2).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(250).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique().HasDatabaseName("UX_ProductWarrantyProducts_Code");
+        });
+        modelBuilder.Entity<WarrantyDateCodeMapping>(e =>
+        {
+            e.ToTable("ProductWarrantyDateCodeMappings");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CodeType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.EncodedCode).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(100).IsRequired();
+            e.HasIndex(x => new { x.CodeType, x.EncodedCode }).IsUnique().HasDatabaseName("UX_ProductWarrantyDateCodeMappings_Type_Code");
+        });
+        modelBuilder.Entity<WarrantyShipment>(e =>
+        {
+            e.ToTable("ProductWarrantyShipments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ShipmentNumber).HasMaxLength(40).IsRequired();
+            e.Property(x => x.ShipmentDate).HasColumnType("date");
+            e.Property(x => x.WarehouseVoucherNumber).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CreatedByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CreatedByUserName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CreatedByPersonnelNumber).HasMaxLength(50).IsRequired();
+            e.Property(x => x.ConfirmedByName).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.ShipmentNumber).IsUnique().HasDatabaseName("UX_ProductWarrantyShipments_Number");
+            e.HasIndex(x => new { x.CustomerId, x.ShipmentDate, x.Status }).HasDatabaseName("IX_ProductWarrantyShipments_Customer_Date");
+            e.HasIndex(x => new { x.Status, x.CreatedAtUtc }).HasDatabaseName("IX_ProductWarrantyShipments_Status_Created");
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<WarrantyRegistration>(e =>
+        {
+            e.ToTable("ProductWarrantyRegistrations");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.ProductCodeSnapshot).HasMaxLength(2).IsRequired();
+            e.Property(x => x.ProductTitleSnapshot).HasMaxLength(250).IsRequired();
+            e.Property(x => x.PackageDate).HasColumnType("date");
+            e.Property(x => x.WarrantyStartDate).HasColumnType("date");
+            e.Property(x => x.ScannedByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScannedByUserName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScannedByPersonnelNumber).HasMaxLength(50).IsRequired();
+            e.HasIndex(x => x.QrHash).IsUnique().HasDatabaseName("UX_ProductWarrantyRegistrations_QrHash");
+            e.HasIndex(x => new { x.WarrantyStartDate, x.ProductId }).HasDatabaseName("IX_ProductWarrantyRegistrations_StartDate");
+            e.HasIndex(x => new { x.ShipmentId, x.ScannedAtUtc }).HasDatabaseName("IX_ProductWarrantyRegistrations_Shipment");
+            e.HasOne(x => x.Shipment).WithMany(x => x.Registrations).HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<WarrantyScanAttempt>(e =>
+        {
+            e.ToTable("ProductWarrantyScanAttempts");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.ResultCode).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Message).HasMaxLength(500).IsRequired();
+            e.Property(x => x.ProductCode).HasMaxLength(2).IsRequired();
+            e.Property(x => x.ScannedByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScannedByUserName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ScannedByPersonnelNumber).HasMaxLength(50).IsRequired();
+            e.HasIndex(x => new { x.ShipmentId, x.ScannedAtUtc }).HasDatabaseName("IX_ProductWarrantyScanAttempts_Shipment_Date");
+            e.HasOne(x => x.Shipment).WithMany(x => x.ScanAttempts).HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Registration).WithMany(x => x.ScanAttempts).HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<WarrantyInquiryLog>(e =>
+        {
+            e.ToTable("ProductWarrantyInquiryLogs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.ReturnReference).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ResultCode).HasMaxLength(20).IsRequired();
+            e.Property(x => x.QueryDate).HasColumnType("date");
+            e.Property(x => x.Message).HasMaxLength(500).IsRequired();
+            e.Property(x => x.QueriedByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.QueriedByUserName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.QueriedByPersonnelNumber).HasMaxLength(50).IsRequired();
+            e.HasIndex(x => new { x.QueryDate, x.ResultCode }).HasDatabaseName("IX_ProductWarrantyInquiryLogs_Date_Result");
+            e.HasIndex(x => x.QrHash).HasDatabaseName("IX_ProductWarrantyInquiryLogs_QrHash");
+            e.HasOne(x => x.Registration).WithMany().HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

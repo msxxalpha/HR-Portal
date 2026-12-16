@@ -72,6 +72,10 @@ public class RoleService(HRPortalDbContext db)
         ("MonthlyPerformance.Manage", "مدیریت اطلاعات پایه و دوره‌های ارزیابی", "ماژول ارزیابی عملکرد کارکنان"),
         ("MonthlyPerformance.Reports", "مشاهده گزارش‌های مدیریتی عملکرد", "ماژول ارزیابی عملکرد کارکنان"),
         ("EngineeringDocuments.View", "مشاهده مستندات مهندسی", "مدیریت عملیات کارخانه"),
+        ("ProductWarranty.Manage", "مدیریت مشتریان، محصولات و کدهای تاریخ گارانتی", "ماژول‌های حوزه بازرگانی"),
+        ("ProductWarranty.Register", "ثبت محموله و شروع گارانتی محصولات", "ماژول‌های حوزه بازرگانی"),
+        ("ProductWarranty.Inquiry", "استعلام گارانتی محصولات", "ماژول‌های حوزه بازرگانی"),
+        ("ProductWarranty.Reports", "مشاهده داشبورد و گزارش‌های گارانتی", "ماژول‌های حوزه بازرگانی"),
         ("EngineeringDocuments.Manage", "مدیریت ساختار و مستندات مهندسی", "مدیریت عملیات کارخانه")
     ];
 

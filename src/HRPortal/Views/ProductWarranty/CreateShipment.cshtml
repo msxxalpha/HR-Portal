@@ -1,0 +1,27 @@
+@model WarrantyShipmentFormVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "ثبت محموله و شروع گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">ویزارد ثبت گارانتی · مرحله ۱ از ۳</span><h1>اطلاعات محموله خروجی</h1><p>ابتدا اطلاعات ارسال و تعداد کل محصولات محموله را ثبت کنید.</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Shipments">فهرست محموله‌ها</a></section>
+    <div class="pw-steps"><span class="is-current"><b>۱</b> اطلاعات محموله</span><i></i><span><b>۲</b> اسکن QR محصولات</span><i></i><span><b>۳</b> پیش‌نمایش و تأیید</span></div>
+    <section class="pw-card">
+        <form asp-action="SaveShipment" method="post" class="pw-form-grid">
+            @Html.AntiForgeryToken()
+            <label class="pw-field-wide">مشتری / گیرنده محموله <b>*</b>
+                <select asp-for="Shipment.CustomerId" required>
+                    <option value="">انتخاب مشتری...</option>
+                    @foreach(var customer in Model.Customers){<option value="@customer.Id">@customer.Name @(string.IsNullOrWhiteSpace(customer.CustomerCode)?"":" · "+customer.CustomerCode)</option>}
+                </select>
+            </label>
+            <label>تعداد کل محموله <b>*</b><input asp-for="Shipment.DeclaredQuantity" type="number" min="1" max="100000" required /></label>
+            <label>تاریخ ارسال (شمسی) <b>*</b><input name="shipmentDateJalali" class="pw-jalali" data-jdp value="@HRPortal.Services.PersianDateService.Format(Model.Shipment.ShipmentDate)" placeholder="۱۴۰۵/۰۹/۲۵" required /></label>
+            <label>شماره حواله انبار<input asp-for="Shipment.WarehouseVoucherNumber" maxlength="100" /></label>
+            <label class="pw-field-wide">توضیحات / شرح محموله<textarea asp-for="Shipment.Description" rows="3" maxlength="2000" placeholder="توضیحات تکمیلی ارسال، مقصد یا شرایط تحویل..."></textarea></label>
+            @if(Model.Customers.Count==0){<div class="pw-alert pw-alert-warning pw-field-wide">ابتدا از بخش مدیریت مشتریان، حداقل یک مشتری فعال ثبت کنید.</div>}
+            <div class="pw-form-actions pw-field-wide"><button class="pw-btn pw-btn-primary" type="submit" disabled="@(Model.Customers.Count==0)">ذخیره اطلاعات و ورود به اسکن QR ←</button></div>
+        </form>
+    </section>
+</div>

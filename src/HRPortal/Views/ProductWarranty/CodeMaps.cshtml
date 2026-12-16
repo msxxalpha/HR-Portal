@@ -1,0 +1,48 @@
+@model WarrantyCodeMapFormVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مدیریت کدهای رمزگشایی تاریخ QR";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">اطلاعات پایه / QR رمزگذاری‌شده</span><h1>مدیریت کدهای رمزگشایی تاریخ</h1><p>جدول نگاشت کاراکتر کد سال، حرف ماه و دو رقم روزِ بسته‌بندی</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Products">مدیریت محصولات</a></section>
+    @if(ViewBag.ImportMessage!=null){<div class="pw-alert">@ViewBag.ImportMessage</div>}
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>ورود گروهی جدول کدها از Excel</h2><p>در فایل Excel یک شیت و ستون‌های نوع کد، کد رمز و مقدار رمزگشایی تعریف کنید.</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/CodeMapTemplate">قالب Excel</a></div>
+        <form asp-action="ImportCodeMaps" method="post" enctype="multipart/form-data" class="pw-import-inline">
+            @Html.AntiForgeryToken()<input type="file" name="file" accept=".xlsx" required />
+            <button class="pw-btn pw-btn-primary" type="submit">ورود نگاشت‌ها</button>
+        </form>
+        <div class="pw-hint">نوع کد در فایل: سال / ماه / روز. مقدار واقعی سال، سال هجری شمسی (مثلاً ۱۴۰۵)، مقدار ماه عدد ۱ تا ۱۲ و مقدار روز عدد ۱ تا ۳۱ است. کد دو رقمی روز را در Excel به‌صورت متن وارد کنید تا صفر ابتدایی حفظ شود.</div>
+    </section>
+    <section class="pw-card">
+        <h2>ثبت نگاشت جدید</h2>
+        <form asp-action="SaveCodeMap" method="post" class="pw-form-grid">
+            @Html.AntiForgeryToken()<input asp-for="Mapping.Id" type="hidden" />
+            <label>نوع کد
+                <select asp-for="Mapping.CodeType" required>
+                    <option value="Year">سال (یک رقم)</option><option value="Month">ماه (یک حرف)</option><option value="Day">روز (دو رقم)</option>
+                </select>
+            </label>
+            <label>کد رمزگذاری‌شده<input asp-for="Mapping.EncodedCode" maxlength="2" required /></label>
+            <label>مقدار رمزگشایی‌شده<input asp-for="Mapping.DecodedValue" type="number" required /></label>
+            <label>عنوان / توضیح<input asp-for="Mapping.Title" maxlength="100" /></label>
+            <div class="pw-form-actions pw-field-wide"><button class="pw-btn pw-btn-primary" type="submit">ذخیره نگاشت</button><a class="pw-btn pw-btn-outline" href="/ProductWarranty/CodeMaps">پاک‌کردن فرم</a></div>
+        </form>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>نگاشت‌های ثبت‌شده</h2><p>نگاشت غیرفعال‌شده در رمزگشایی QRهای جدید استفاده نمی‌شود.</p></div><span class="pw-chip">@Model.Mappings.Count.ToString("N0") ردیف</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در نوع کد، کد و مقدار..." /></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="20">
+            <thead><tr><th>نوع کد</th><th>کد رمز</th><th>مقدار واقعی</th><th>عنوان</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach(var m in Model.Mappings)
+            {
+                <tr><td>@WarrantyDateCodeTypes.ToPersian(m.CodeType)</td><td><strong class="pw-code">@m.EncodedCode</strong></td><td>@m.DecodedValue</td><td>@m.Title</td><td><span class="pw-status @(m.IsActive?"pw-status-on":"pw-status-off")">@(m.IsActive?"فعال":"غیرفعال")</span></td><td>@if(m.IsActive){<form asp-action="DeactivateCodeMap" method="post" onsubmit="return confirm('این نگاشت غیرفعال شود؟');">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@m.Id" /><button class="pw-btn pw-btn-small pw-btn-danger" type="submit">غیرفعال‌سازی</button></form>}</td></tr>
+            }
+            @if(Model.Mappings.Count==0){<tr><td colspan="6" class="pw-empty-cell">هنوز نگاشتی وارد نشده است؛ خواندن QR تا زمان تکمیل جداول رمزگشایی ممکن نیست.</td></tr>}
+            </tbody>
+        </table></div>
+    </section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

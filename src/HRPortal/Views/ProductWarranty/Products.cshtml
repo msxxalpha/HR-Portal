@@ -1,0 +1,35 @@
+@model List<WarrantyProduct>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مدیریت محصولات گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">حوزه بازرگانی / گارانتی</span><h1>مدیریت محصولات</h1><p>کد دو رقمی محصول برای شناسایی QR و مدت گارانتی</p></div><a class="pw-btn pw-btn-primary" href="/ProductWarranty/ProductForm">＋ محصول جدید</a></section>
+    @if (ViewBag.ImportMessage != null) { <div class="pw-alert">@ViewBag.ImportMessage</div> }
+    <section class="pw-card">
+        <div class="pw-import-panel">
+            <div><strong>ورود گروهی محصولات از Excel</strong><small>ستون‌های «کد محصول» و «عنوان محصول» ضروری هستند؛ کد را به‌صورت متن دو رقمی نگه دارید.</small></div>
+            <a class="pw-btn pw-btn-outline" href="/ProductWarranty/ProductTemplate">دریافت قالب Excel</a>
+            <form asp-action="ImportProducts" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()<input type="file" name="file" accept=".xlsx" required />
+                <button class="pw-btn pw-btn-primary" type="submit">بارگذاری محصولات</button>
+            </form>
+        </div>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>فهرست محصولات</h2><p>کد محصول باید دقیقاً دو رقم باشد و با دو رقم نخست QR تطبیق کند.</p></div><span class="pw-chip">@Model.Count.ToString("N0") محصول</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو بر اساس کد، عنوان یا توضیحات..." /></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="10">
+            <thead><tr><th>کد</th><th>عنوان محصول</th><th>مدت گارانتی</th><th>توضیحات</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach (var p in Model)
+            {
+                <tr><td><strong class="pw-code">@p.Code</strong></td><td>@p.Title</td><td>@(p.WarrantyDurationDays.HasValue ? p.WarrantyDurationDays.Value.ToString("N0") + " روز" : "تعریف نشده")</td><td>@p.Description</td><td><span class="pw-status @(p.IsActive ? "pw-status-on" : "pw-status-off")">@(p.IsActive ? "فعال" : "غیرفعال")</span></td><td><div class="pw-actions"><a class="pw-btn pw-btn-small pw-btn-outline" href="/ProductWarranty/ProductForm/@p.Id">ویرایش</a>@if(p.IsActive){<form asp-action="DeactivateProduct" method="post" onsubmit="return confirm('محصول غیرفعال شود؟ سوابق گارانتی حفظ خواهد شد.');">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="pw-btn pw-btn-small pw-btn-danger" type="submit">غیرفعال‌سازی</button></form>}</div></td></tr>
+            }
+            @if(Model.Count==0){<tr><td colspan="6" class="pw-empty-cell">محصولی ثبت نشده است.</td></tr>}
+            </tbody>
+        </table></div>
+    </section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

@@ -1,0 +1,997 @@
+using ClosedXML.Excel;
+using HRPortal.Data;
+using HRPortal.Models;
+using HRPortal.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace HRPortal.Controllers;
+
+[Authorize]
+public class ProductWarrantyController(
+    HRPortalDbContext db,
+    AuditService audit,
+    IDataProtectionProvider protection) : Controller
+{
+    private IDataProtector QrProtector => protection.CreateProtector("HRPortal.ProductWarranty.QR.v1");
+    private static DateTime NowIran() => MonthlyPerformanceService.NowIran();
+
+    private sealed record WarrantyActor(int? EmployeeId, string Name, string UserName, string PersonnelNumber);
+
+    private async Task<WarrantyActor> GetActorAsync()
+    {
+        int? employeeId = int.TryParse(User.FindFirst("EmployeeId")?.Value, out var parsedId) ? parsedId : null;
+        var employee = employeeId.HasValue
+            ? await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == employeeId.Value)
+            : null;
+        var name = User.FindFirst("AdminDisplayName")?.Value;
+        if (string.IsNullOrWhiteSpace(name) && employee is not null)
+            name = employee.FirstName + " " + employee.LastName;
+        if (string.IsNullOrWhiteSpace(name))
+            name = User.Identity?.Name ?? "کاربر سامانه";
+        var userName = User.FindFirst("AdminUsername")?.Value ?? User.Identity?.Name ?? "";
+        return new WarrantyActor(employeeId, name.Trim(), userName.Trim(), employee?.PersonnelNumber ?? "");
+    }
+
+    private static string HashQr(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim())));
+
+    private static string NormalizeHeader(string value) =>
+        (value ?? "").Trim().Replace("ي", "ی", StringComparison.Ordinal)
+            .Replace("ك", "ک", StringComparison.Ordinal)
+            .Replace("‌", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+
+    private static string Cell(IXLWorksheet ws, int row, int column) =>
+        column > 0 ? ws.Cell(row, column).GetFormattedString().Trim() : "";
+
+    private static int Header(IXLWorksheet ws, params string[] aliases)
+    {
+        var last = ws.Row(1).LastCellUsed()?.Address.ColumnNumber ?? 0;
+        var headers = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var c = 1; c <= last; c++)
+        {
+            var key = NormalizeHeader(ws.Cell(1, c).GetString());
+            if (!string.IsNullOrWhiteSpace(key) && !headers.ContainsKey(key))
+                headers[key] = c;
+        }
+        foreach (var alias in aliases)
+            if (headers.TryGetValue(NormalizeHeader(alias), out var column))
+                return column;
+        return 0;
+    }
+
+    private static byte[] BuildTemplate(string sheetName, params string[] headers)
+    {
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add(sheetName);
+        for (var i = 0; i < headers.Length; i++)
+            ws.Cell(1, i + 1).Value = headers[i];
+        ws.Row(1).Style.Font.Bold = true;
+        ws.Row(1).Style.Fill.BackgroundColor = XLColor.LightBlue;
+        ws.SheetView.FreezeRows(1);
+        ws.Columns().AdjustToContents();
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        return stream.ToArray();
+    }
+
+    private async Task<(WarrantyProduct Product, DateTime PackageDate)?> DecodeQrAsync(string qr)
+    {
+        if (qr.Length < 6 || qr.Length > 2800 ||
+            !qr[..2].All(char.IsAsciiDigit) ||
+            !char.IsAsciiDigit(qr[2]) ||
+            !char.IsAsciiLetter(qr[3]) ||
+            !char.IsAsciiDigit(qr[4]) || !char.IsAsciiDigit(qr[5]))
+            return null;
+
+        var productCode = qr[..2];
+        var product = await db.ProductWarrantyProducts.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Code == productCode && x.IsActive);
+        if (product is null) return null;
+
+        var yearCode = qr.Substring(2, 1);
+        var monthCode = qr.Substring(3, 1).ToUpperInvariant();
+        var dayCode = qr.Substring(4, 2);
+
+        var mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
+            .Where(x => x.IsActive &&
+                ((x.CodeType == WarrantyDateCodeTypes.Year && x.EncodedCode == yearCode) ||
+                 (x.CodeType == WarrantyDateCodeTypes.Month && x.EncodedCode == monthCode) ||
+                 (x.CodeType == WarrantyDateCodeTypes.Day && x.EncodedCode == dayCode)))
+            .ToListAsync();
+
+        var year = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Year)?.DecodedValue;
+        var month = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Month)?.DecodedValue;
+        var day = mappings.FirstOrDefault(x => x.CodeType == WarrantyDateCodeTypes.Day)?.DecodedValue;
+        if (!year.HasValue || !month.HasValue || !day.HasValue) return null;
+
+        try
+        {
+            var packageDate = new PersianCalendar().ToDateTime(year.Value, month.Value, day.Value, 0, 0, 0, 0);
+            return (product, packageDate.Date);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    private WarrantyScanAttempt NewScanAttempt(
+        int shipmentId, string qrHash, string qrProtected, string resultCode,
+        string message, string productCode, WarrantyActor actor, WarrantyRegistration? registration = null)
+    {
+        return new WarrantyScanAttempt
+        {
+            ShipmentId = shipmentId,
+            Registration = registration,
+            QrHash = qrHash,
+            QrProtected = qrProtected,
+            ResultCode = resultCode,
+            Message = message,
+            ProductCode = productCode,
+            ScannedAtUtc = DateTime.UtcNow,
+            ScannedByEmployeeId = actor.EmployeeId,
+            ScannedByName = actor.Name,
+            ScannedByUserName = actor.UserName,
+            ScannedByPersonnelNumber = actor.PersonnelNumber
+        };
+    }
+
+    private async Task<WarrantyScanVm?> BuildScanVmAsync(int shipmentId)
+    {
+        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
+            .Include(x => x.Customer)
+            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null) return null;
+        var registrations = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Where(x => x.ShipmentId == shipmentId)
+            .OrderBy(x => x.ScannedAtUtc)
+            .Select(x => new WarrantyScanRowVm
+            {
+                Id = x.Id, ProductCode = x.ProductCodeSnapshot, ProductTitle = x.ProductTitleSnapshot,
+                PackageDate = PersianDateService.Format(x.PackageDate),
+                WarrantyStartDate = PersianDateService.Format(x.WarrantyStartDate),
+                ScannedAt = PersianDateService.FormatDateTime(PersianDateService.ToTehran(x.ScannedAtUtc))
+            }).ToListAsync();
+        return new WarrantyScanVm
+        {
+            Shipment = shipment, CustomerName = shipment.Customer.Name,
+            RegisteredCount = registrations.Count, Registrations = registrations
+        };
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Reports")]
+    public async Task<IActionResult> Dashboard()
+    {
+        var today = NowIran().Date;
+        var calendar = new PersianCalendar();
+        var currentMonthStart = calendar.ToDateTime(calendar.GetYear(today), calendar.GetMonth(today), 1, 0, 0, 0, 0);
+        var trendStart = calendar.AddMonths(currentMonthStart, -11);
+
+        var startDates = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Where(x => x.WarrantyStartDate >= trendStart)
+            .Select(x => x.WarrantyStartDate).ToListAsync();
+        var trendGroups = startDates.GroupBy(x => (calendar.GetYear(x), calendar.GetMonth(x)))
+            .ToDictionary(g => g.Key, g => g.Count());
+        var monthly = new List<WarrantyMonthlyTrendVm>();
+        for (var i = 0; i < 12; i++)
+        {
+            var date = calendar.AddMonths(trendStart, i);
+            var year = calendar.GetYear(date);
+            var month = calendar.GetMonth(date);
+            monthly.Add(new WarrantyMonthlyTrendVm
+            {
+                MonthTitle = year.ToString("0000", CultureInfo.InvariantCulture) + "/" + month.ToString("00", CultureInfo.InvariantCulture),
+                Count = trendGroups.GetValueOrDefault((year, month))
+            });
+        }
+
+        var activeCandidates = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Where(x => x.Product.WarrantyDurationDays.HasValue)
+            .Select(x => new { x.WarrantyStartDate, Duration = x.Product.WarrantyDurationDays })
+            .ToListAsync();
+        var activeCount = activeCandidates.Count(x =>
+        {
+            var elapsed = Math.Max(0, (today - x.WarrantyStartDate.Date).Days);
+            return elapsed <= x.Duration!.Value;
+        });
+
+        var recent = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Include(x => x.Product)
+            .Include(x => x.Shipment).ThenInclude(x => x.Customer)
+            .OrderByDescending(x => x.ScannedAtUtc).Take(12).ToListAsync();
+        var shipments = await db.ProductWarrantyShipments.AsNoTracking()
+            .Include(x => x.Customer).Include(x => x.Registrations)
+            .OrderByDescending(x => x.CreatedAtUtc).Take(8).ToListAsync();
+
+        var vm = new WarrantyDashboardVm
+        {
+            CustomerCount = await db.ProductWarrantyCustomers.CountAsync(x => x.IsActive),
+            ProductCount = await db.ProductWarrantyProducts.CountAsync(x => x.IsActive),
+            RegistrationCount = await db.ProductWarrantyRegistrations.CountAsync(),
+            ThisMonthCount = await db.ProductWarrantyRegistrations.CountAsync(x => x.WarrantyStartDate >= currentMonthStart && x.WarrantyStartDate <= today),
+            InquiryCount = await db.ProductWarrantyInquiryLogs.CountAsync(),
+            ActiveWarrantyCount = activeCount,
+            MonthlyTrend = monthly,
+            RecentRegistrations = recent.Select(x => new WarrantyRecentRegistrationVm
+            {
+                Id = x.Id, ProductTitle = x.ProductTitleSnapshot, ProductCode = x.ProductCodeSnapshot,
+                CustomerName = x.Shipment.Customer.Name, ShipmentNumber = x.Shipment.ShipmentNumber,
+                WarrantyStartDate = PersianDateService.Format(x.WarrantyStartDate),
+                PackageDate = PersianDateService.Format(x.PackageDate)
+            }).ToList(),
+            RecentShipments = shipments.Select(x => new WarrantyRecentShipmentVm
+            {
+                Id = x.Id, ShipmentNumber = x.ShipmentNumber, CustomerName = x.Customer.Name,
+                DeclaredQuantity = x.DeclaredQuantity, RegisteredQuantity = x.Registrations.Count,
+                ShipmentDate = PersianDateService.Format(x.ShipmentDate),
+                Status = WarrantyShipmentStatuses.ToPersian(x.Status)
+            }).ToList()
+        };
+        return View(vm);
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public async Task<IActionResult> Customers()
+    {
+        ViewBag.ImportMessage = TempData["ImportMessage"];
+        var rows = await db.ProductWarrantyCustomers.AsNoTracking()
+            .OrderBy(x => x.Name).ToListAsync();
+        return View(rows);
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public async Task<IActionResult> CustomerForm(int? id)
+    {
+        var customer = id.HasValue
+            ? await db.ProductWarrantyCustomers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id.Value)
+            : new WarrantyCustomer();
+        if (customer is null) return NotFound();
+        return View(new WarrantyCustomerFormVm { Customer = customer });
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCustomer(WarrantyCustomer input)
+    {
+        input.Name = (input.Name ?? "").Trim();
+        input.CustomerCode = (input.CustomerCode ?? "").Trim();
+        if (input.Name.Length == 0)
+            ModelState.AddModelError("Name", "نام مشتری الزامی است.");
+        if (!string.IsNullOrWhiteSpace(input.CustomerCode) &&
+            await db.ProductWarrantyCustomers.AnyAsync(x => x.Id != input.Id && x.CustomerCode == input.CustomerCode))
+            ModelState.AddModelError("CustomerCode", "این کد مشتری قبلاً ثبت شده است.");
+        if (!ModelState.IsValid)
+            return View("CustomerForm", new WarrantyCustomerFormVm { Customer = input });
+
+        WarrantyCustomer entity;
+        if (input.Id == 0)
+        {
+            entity = input;
+            entity.CreatedAtUtc = DateTime.UtcNow;
+            entity.UpdatedAtUtc = DateTime.UtcNow;
+            db.ProductWarrantyCustomers.Add(entity);
+        }
+        else
+        {
+            entity = await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Id == input.Id)
+                ?? throw new InvalidOperationException("مشتری موردنظر یافت نشد.");
+            entity.CustomerCode = input.CustomerCode; entity.Name = input.Name;
+            entity.ContactPerson = input.ContactPerson?.Trim() ?? "";
+            entity.Phone = input.Phone?.Trim() ?? ""; entity.Email = input.Email?.Trim() ?? "";
+            entity.Address = input.Address?.Trim() ?? ""; entity.Notes = input.Notes?.Trim() ?? "";
+            entity.IsActive = input.IsActive; entity.UpdatedAtUtc = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        await audit.WriteAsync(input.Id == 0 ? "ایجاد مشتری گارانتی" : "ویرایش مشتری گارانتی", "ProductWarrantyCustomer", entity.Id.ToString(), entity.Name);
+        TempData["Success"] = "اطلاعات مشتری ذخیره شد.";
+        return RedirectToAction(nameof(Customers));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeactivateCustomer(int id)
+    {
+        var item = await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        item.IsActive = false; item.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("غیرفعال‌سازی مشتری گارانتی", "ProductWarrantyCustomer", id.ToString(), item.Name);
+        return RedirectToAction(nameof(Customers));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(10_000_000)]
+    public async Task<IActionResult> ImportCustomers(IFormFile? file)
+    {
+        if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["ImportMessage"] = "فایل معتبر Excel با پسوند xlsx انتخاب کنید.";
+            return RedirectToAction(nameof(Customers));
+        }
+
+        var errors = new List<string>();
+        var imported = 0;
+        using var stream = file.OpenReadStream();
+        using var workbook = new XLWorkbook(stream);
+        var ws = workbook.Worksheet(1);
+        var nameCol = Header(ws, "نام مشتری", "نام", "مشتری");
+        var codeCol = Header(ws, "کد مشتری", "کد");
+        var contactCol = Header(ws, "نام رابط", "رابط", "مسئول تماس");
+        var phoneCol = Header(ws, "تلفن", "شماره تماس", "موبایل");
+        var emailCol = Header(ws, "ایمیل");
+        var addressCol = Header(ws, "نشانی", "آدرس");
+        var notesCol = Header(ws, "توضیحات", "یادداشت");
+        if (nameCol == 0)
+        {
+            TempData["ImportMessage"] = "ستون «نام مشتری» در ردیف اول فایل پیدا نشد.";
+            return RedirectToAction(nameof(Customers));
+        }
+
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+        for (var row = 2; row <= lastRow; row++)
+        {
+            var name = Cell(ws, row, nameCol);
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            var code = Cell(ws, row, codeCol);
+            var item = !string.IsNullOrWhiteSpace(code)
+                ? await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.CustomerCode == code)
+                : await db.ProductWarrantyCustomers.FirstOrDefaultAsync(x => x.Name == name);
+            if (item is null)
+            {
+                item = new WarrantyCustomer { Name = name, CustomerCode = code, CreatedAtUtc = DateTime.UtcNow };
+                db.ProductWarrantyCustomers.Add(item);
+            }
+            else item.Name = name;
+            item.CustomerCode = code;
+            item.ContactPerson = Cell(ws, row, contactCol);
+            item.Phone = Cell(ws, row, phoneCol);
+            item.Email = Cell(ws, row, emailCol);
+            item.Address = Cell(ws, row, addressCol);
+            item.Notes = Cell(ws, row, notesCol);
+            item.IsActive = true; item.UpdatedAtUtc = DateTime.UtcNow;
+            try { await db.SaveChangesAsync(); imported++; }
+            catch (DbUpdateException)
+            {
+                errors.Add("ردیف " + row + ": کد مشتری تکراری یا نامعتبر است.");
+                db.ChangeTracker.Clear();
+            }
+        }
+        TempData["ImportMessage"] = imported + " مشتری وارد یا به‌روزرسانی شد." +
+            (errors.Count == 0 ? "" : " خطاها: " + string.Join(" | ", errors.Take(8)));
+        await audit.WriteAsync("ورود گروهی مشتریان گارانتی از Excel", "ProductWarrantyCustomer", null, imported + " ردیف");
+        return RedirectToAction(nameof(Customers));
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public IActionResult CustomerTemplate() => File(
+        BuildTemplate("مشتریان", "کد مشتری", "نام مشتری", "نام رابط", "تلفن", "ایمیل", "آدرس", "توضیحات"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "قالب-ورود-مشتریان-گارانتی.xlsx");
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public async Task<IActionResult> Products()
+    {
+        ViewBag.ImportMessage = TempData["ImportMessage"];
+        var rows = await db.ProductWarrantyProducts.AsNoTracking().OrderBy(x => x.Code).ToListAsync();
+        return View(rows);
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public async Task<IActionResult> ProductForm(int? id)
+    {
+        var product = id.HasValue
+            ? await db.ProductWarrantyProducts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id.Value)
+            : new WarrantyProduct();
+        if (product is null) return NotFound();
+        return View(new WarrantyProductFormVm { Product = product });
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveProduct(WarrantyProduct input)
+    {
+        input.Code = (input.Code ?? "").Trim();
+        input.Title = (input.Title ?? "").Trim();
+        if (input.Code.Length != 2 || !input.Code.All(char.IsAsciiDigit))
+            ModelState.AddModelError("Code", "کد محصول باید دقیقاً دو رقم باشد.");
+        if (input.Title.Length == 0) ModelState.AddModelError("Title", "عنوان محصول الزامی است.");
+        if (input.WarrantyDurationDays is <= 0)
+            ModelState.AddModelError("WarrantyDurationDays", "مدت گارانتی باید عدد مثبت باشد یا خالی بماند.");
+        if (await db.ProductWarrantyProducts.AnyAsync(x => x.Id != input.Id && x.Code == input.Code))
+            ModelState.AddModelError("Code", "این کد محصول قبلاً ثبت شده است.");
+        if (!ModelState.IsValid)
+            return View("ProductForm", new WarrantyProductFormVm { Product = input });
+
+        WarrantyProduct entity;
+        if (input.Id == 0)
+        {
+            entity = input;
+            entity.CreatedAtUtc = DateTime.UtcNow; entity.UpdatedAtUtc = DateTime.UtcNow;
+            db.ProductWarrantyProducts.Add(entity);
+        }
+        else
+        {
+            entity = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Id == input.Id)
+                ?? throw new InvalidOperationException("محصول موردنظر یافت نشد.");
+            entity.Code = input.Code; entity.Title = input.Title;
+            entity.WarrantyDurationDays = input.WarrantyDurationDays;
+            entity.Description = input.Description?.Trim() ?? "";
+            entity.IsActive = input.IsActive; entity.UpdatedAtUtc = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        await audit.WriteAsync(input.Id == 0 ? "ایجاد محصول گارانتی" : "ویرایش محصول گارانتی", "ProductWarrantyProduct", entity.Id.ToString(), entity.Code + " - " + entity.Title);
+        return RedirectToAction(nameof(Products));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeactivateProduct(int id)
+    {
+        var item = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        item.IsActive = false; item.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("غیرفعال‌سازی محصول گارانتی", "ProductWarrantyProduct", id.ToString(), item.Code + " - " + item.Title);
+        return RedirectToAction(nameof(Products));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(10_000_000)]
+    public async Task<IActionResult> ImportProducts(IFormFile? file)
+    {
+        if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["ImportMessage"] = "فایل معتبر Excel با پسوند xlsx انتخاب کنید.";
+            return RedirectToAction(nameof(Products));
+        }
+
+        using var stream = file.OpenReadStream();
+        using var workbook = new XLWorkbook(stream);
+        var ws = workbook.Worksheet(1);
+        var codeCol = Header(ws, "کد محصول", "کد");
+        var titleCol = Header(ws, "عنوان محصول", "نام محصول", "عنوان");
+        var durationCol = Header(ws, "مدت گارانتی روز", "مدت گارانتی", "روز گارانتی");
+        var descCol = Header(ws, "توضیحات", "شرح");
+        if (codeCol == 0 || titleCol == 0)
+        {
+            TempData["ImportMessage"] = "ستون‌های «کد محصول» و «عنوان محصول» در فایل الزامی هستند.";
+            return RedirectToAction(nameof(Products));
+        }
+
+        var imported = 0; var errors = new List<string>();
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+        for (var row = 2; row <= lastRow; row++)
+        {
+            var code = Cell(ws, row, codeCol);
+            var title = Cell(ws, row, titleCol);
+            if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(title)) continue;
+            if (code.Length != 2 || !code.All(char.IsAsciiDigit) || title.Length == 0)
+            {
+                errors.Add("ردیف " + row + ": کد دو رقمی و عنوان محصول معتبر نیست.");
+                continue;
+            }
+            int? duration = null;
+            var durationText = Cell(ws, row, durationCol);
+            if (!string.IsNullOrWhiteSpace(durationText))
+            {
+                if (!int.TryParse(durationText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) || days <= 0)
+                {
+                    errors.Add("ردیف " + row + ": مدت گارانتی باید عدد صحیح مثبت باشد.");
+                    continue;
+                }
+                duration = days;
+            }
+            var item = await db.ProductWarrantyProducts.FirstOrDefaultAsync(x => x.Code == code);
+            if (item is null)
+            {
+                item = new WarrantyProduct { Code = code, Title = title, CreatedAtUtc = DateTime.UtcNow };
+                db.ProductWarrantyProducts.Add(item);
+            }
+            item.Title = title; item.WarrantyDurationDays = duration;
+            item.Description = Cell(ws, row, descCol); item.IsActive = true; item.UpdatedAtUtc = DateTime.UtcNow;
+            try { await db.SaveChangesAsync(); imported++; }
+            catch (DbUpdateException)
+            {
+                errors.Add("ردیف " + row + ": خطای ثبت محصول.");
+                db.ChangeTracker.Clear();
+            }
+        }
+        TempData["ImportMessage"] = imported + " محصول وارد یا به‌روزرسانی شد." +
+            (errors.Count == 0 ? "" : " خطاها: " + string.Join(" | ", errors.Take(8)));
+        await audit.WriteAsync("ورود گروهی محصولات گارانتی از Excel", "ProductWarrantyProduct", null, imported + " ردیف");
+        return RedirectToAction(nameof(Products));
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public IActionResult ProductTemplate() => File(
+        BuildTemplate("محصولات", "کد محصول", "عنوان محصول", "مدت گارانتی روز", "توضیحات"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "قالب-ورود-محصولات-گارانتی.xlsx");
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public async Task<IActionResult> CodeMaps()
+    {
+        ViewBag.ImportMessage = TempData["ImportMessage"];
+        var vm = new WarrantyCodeMapFormVm
+        {
+            Mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
+                .OrderBy(x => x.CodeType).ThenBy(x => x.EncodedCode).ToListAsync(),
+            Mapping = new WarrantyDateCodeMapping()
+        };
+        return View(vm);
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveCodeMap(WarrantyDateCodeMapping input)
+    {
+        input.CodeType = (input.CodeType ?? "").Trim();
+        input.EncodedCode = (input.EncodedCode ?? "").Trim().ToUpperInvariant();
+        input.Title = (input.Title ?? "").Trim();
+        var expectedLength = input.CodeType switch
+        {
+            WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month => 1,
+            WarrantyDateCodeTypes.Day => 2,
+            _ => 0
+        };
+        if (expectedLength == 0 || input.EncodedCode.Length != expectedLength)
+            ModelState.AddModelError("EncodedCode", "نوع کد یا طول کد رمزگذاری‌شده معتبر نیست.");
+        if (input.CodeType == WarrantyDateCodeTypes.Year && input.DecodedValue is < 1300 or > 1500)
+            ModelState.AddModelError("DecodedValue", "سال رمزگشایی‌شده باید سال شمسی معتبر باشد.");
+        if (input.CodeType == WarrantyDateCodeTypes.Month && input.DecodedValue is < 1 or > 12)
+            ModelState.AddModelError("DecodedValue", "ماه باید بین ۱ تا ۱۲ باشد.");
+        if (input.CodeType == WarrantyDateCodeTypes.Day && input.DecodedValue is < 1 or > 31)
+            ModelState.AddModelError("DecodedValue", "روز باید بین ۱ تا ۳۱ باشد.");
+        if (await db.ProductWarrantyDateCodeMappings.AnyAsync(x =>
+            x.Id != input.Id && x.CodeType == input.CodeType && x.EncodedCode == input.EncodedCode))
+            ModelState.AddModelError("EncodedCode", "این کد رمزگشایی‌شده قبلاً ثبت شده است.");
+
+        if (!ModelState.IsValid)
+        {
+            var vm = new WarrantyCodeMapFormVm
+            {
+                Mapping = input,
+                Mappings = await db.ProductWarrantyDateCodeMappings.AsNoTracking()
+                    .OrderBy(x => x.CodeType).ThenBy(x => x.EncodedCode).ToListAsync()
+            };
+            return View("CodeMaps", vm);
+        }
+
+        if (input.Id == 0)
+        {
+            input.CreatedAtUtc = DateTime.UtcNow;
+            db.ProductWarrantyDateCodeMappings.Add(input);
+        }
+        else
+        {
+            var item = await db.ProductWarrantyDateCodeMappings.FirstOrDefaultAsync(x => x.Id == input.Id);
+            if (item is null) return NotFound();
+            item.CodeType = input.CodeType; item.EncodedCode = input.EncodedCode;
+            item.DecodedValue = input.DecodedValue; item.Title = input.Title; item.IsActive = input.IsActive;
+        }
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("ثبت نگاشت کد تاریخ گارانتی", "ProductWarrantyDateCodeMapping", input.Id.ToString(), input.CodeType + ":" + input.EncodedCode);
+        return RedirectToAction(nameof(CodeMaps));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeactivateCodeMap(int id)
+    {
+        var item = await db.ProductWarrantyDateCodeMappings.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        item.IsActive = false;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("غیرفعال‌سازی نگاشت کد تاریخ گارانتی", "ProductWarrantyDateCodeMapping", id.ToString(), item.CodeType + ":" + item.EncodedCode);
+        return RedirectToAction(nameof(CodeMaps));
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Manage"), ValidateAntiForgeryToken]
+    [RequestSizeLimit(10_000_000)]
+    public async Task<IActionResult> ImportCodeMaps(IFormFile? file)
+    {
+        if (file is null || file.Length == 0 || !Path.GetExtension(file.FileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            TempData["ImportMessage"] = "فایل معتبر Excel با پسوند xlsx انتخاب کنید.";
+            return RedirectToAction(nameof(CodeMaps));
+        }
+        using var stream = file.OpenReadStream();
+        using var workbook = new XLWorkbook(stream);
+        var ws = workbook.Worksheet(1);
+        var typeCol = Header(ws, "نوع کد", "نوع");
+        var codeCol = Header(ws, "کد رمز", "کد رمزگذاری شده", "کد");
+        var valueCol = Header(ws, "مقدار رمزگشایی", "مقدار", "مقدار واقعی");
+        var titleCol = Header(ws, "عنوان", "شرح");
+        if (typeCol == 0 || codeCol == 0 || valueCol == 0)
+        {
+            TempData["ImportMessage"] = "ستون‌های «نوع کد»، «کد رمز» و «مقدار رمزگشایی» الزامی هستند.";
+            return RedirectToAction(nameof(CodeMaps));
+        }
+        var imported = 0; var errors = new List<string>();
+        var lastRow = ws.LastRowUsed()?.RowNumber() ?? 1;
+        for (var row = 2; row <= lastRow; row++)
+        {
+            var rawType = Cell(ws, row, typeCol);
+            var type = rawType switch
+            {
+                "سال" or "Year" => WarrantyDateCodeTypes.Year,
+                "ماه" or "Month" => WarrantyDateCodeTypes.Month,
+                "روز" or "Day" => WarrantyDateCodeTypes.Day,
+                _ => ""
+            };
+            var code = Cell(ws, row, codeCol).ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(rawType) && string.IsNullOrWhiteSpace(code)) continue;
+            if (!int.TryParse(Cell(ws, row, valueCol), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            {
+                errors.Add("ردیف " + row + ": مقدار رمزگشایی عددی نیست.");
+                continue;
+            }
+            var expectedLength = type switch
+            {
+                WarrantyDateCodeTypes.Year or WarrantyDateCodeTypes.Month => 1,
+                WarrantyDateCodeTypes.Day => 2,
+                _ => 0
+            };
+            var validValue = type switch
+            {
+                WarrantyDateCodeTypes.Year => value is >= 1300 and <= 1500,
+                WarrantyDateCodeTypes.Month => value is >= 1 and <= 12,
+                WarrantyDateCodeTypes.Day => value is >= 1 and <= 31,
+                _ => false
+            };
+            if (expectedLength == 0 || code.Length != expectedLength || !validValue)
+            {
+                errors.Add("ردیف " + row + ": نوع، کد یا مقدار خارج از محدوده است.");
+                continue;
+            }
+            var item = await db.ProductWarrantyDateCodeMappings
+                .FirstOrDefaultAsync(x => x.CodeType == type && x.EncodedCode == code);
+            if (item is null)
+            {
+                item = new WarrantyDateCodeMapping { CodeType = type, EncodedCode = code, DecodedValue = value };
+                db.ProductWarrantyDateCodeMappings.Add(item);
+            }
+            item.DecodedValue = value; item.Title = Cell(ws, row, titleCol); item.IsActive = true;
+            try { await db.SaveChangesAsync(); imported++; }
+            catch (DbUpdateException)
+            {
+                errors.Add("ردیف " + row + ": خطای ثبت نگاشت.");
+                db.ChangeTracker.Clear();
+            }
+        }
+        TempData["ImportMessage"] = imported + " نگاشت کد تاریخ وارد یا به‌روزرسانی شد." +
+            (errors.Count == 0 ? "" : " خطاها: " + string.Join(" | ", errors.Take(8)));
+        await audit.WriteAsync("ورود نگاشت کدهای تاریخ گارانتی از Excel", "ProductWarrantyDateCodeMapping", null, imported + " ردیف");
+        return RedirectToAction(nameof(CodeMaps));
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Manage")]
+    public IActionResult CodeMapTemplate() => File(
+        BuildTemplate("کدهای تاریخ", "نوع کد", "کد رمز", "مقدار رمزگشایی", "عنوان"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "قالب-کدهای-تاریخ-گارانتی.xlsx");
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
+    public async Task<IActionResult> Shipments()
+    {
+        var rows = await db.ProductWarrantyShipments.AsNoTracking()
+            .Include(x => x.Customer).Include(x => x.Registrations)
+            .OrderByDescending(x => x.CreatedAtUtc).Take(500).ToListAsync();
+        return View(new WarrantyShipmentsVm
+        {
+            Shipments = rows,
+            RegisteredCounts = rows.ToDictionary(x => x.Id, x => x.Registrations.Count)
+        });
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
+    public async Task<IActionResult> CreateShipment()
+    {
+        return View(new WarrantyShipmentFormVm
+        {
+            Shipment = new WarrantyShipment { ShipmentDate = NowIran().Date, DeclaredQuantity = 1 },
+            Customers = await db.ProductWarrantyCustomers.AsNoTracking()
+                .Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync()
+        });
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveShipment(WarrantyShipment input, string? shipmentDateJalali)
+    {
+        if (!PersianDateService.TryParse(shipmentDateJalali, out var shipmentDate))
+            ModelState.AddModelError("ShipmentDate", "تاریخ ارسال را به‌صورت شمسی و معتبر وارد کنید.");
+        var customerExists = await db.ProductWarrantyCustomers.AnyAsync(x => x.Id == input.CustomerId && x.IsActive);
+        if (!customerExists) ModelState.AddModelError("CustomerId", "مشتری انتخاب‌شده معتبر یا فعال نیست.");
+        if (input.DeclaredQuantity is < 1 or > 100000)
+            ModelState.AddModelError("DeclaredQuantity", "تعداد محموله باید بین ۱ تا ۱۰۰٬۰۰۰ باشد.");
+        if (!ModelState.IsValid)
+        {
+            return View("CreateShipment", new WarrantyShipmentFormVm
+            {
+                Shipment = input,
+                Customers = await db.ProductWarrantyCustomers.AsNoTracking()
+                    .Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync()
+            });
+        }
+
+        var actor = await GetActorAsync();
+        var shipment = new WarrantyShipment
+        {
+            ShipmentNumber = "GW-" + Guid.NewGuid().ToString("N")[..12].ToUpperInvariant(),
+            CustomerId = input.CustomerId, DeclaredQuantity = input.DeclaredQuantity,
+            ShipmentDate = shipmentDate.Date,
+            WarehouseVoucherNumber = input.WarehouseVoucherNumber?.Trim() ?? "",
+            Description = input.Description?.Trim() ?? "",
+            Status = WarrantyShipmentStatuses.Draft,
+            CreatedByEmployeeId = actor.EmployeeId, CreatedByName = actor.Name,
+            CreatedByUserName = actor.UserName, CreatedByPersonnelNumber = actor.PersonnelNumber,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        db.ProductWarrantyShipments.Add(shipment);
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("ایجاد پیش‌نویس محموله گارانتی", "ProductWarrantyShipment", shipment.Id.ToString(), shipment.ShipmentNumber);
+        return RedirectToAction(nameof(Scan), new { shipmentId = shipment.Id });
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
+    public async Task<IActionResult> Scan(int shipmentId)
+    {
+        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null) return NotFound();
+        if (shipment.Status != WarrantyShipmentStatuses.Draft)
+            return RedirectToAction(nameof(Details), new { id = shipmentId });
+        var vm = await BuildScanVmAsync(shipmentId);
+        return View(vm);
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ScanQr(int shipmentId, string? qrCode)
+    {
+        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null) return Json(new { ok = false, message = "محموله موردنظر پیدا نشد." });
+
+        if (shipment.Status != WarrantyShipmentStatuses.Draft)
+            return Json(new { ok = false, message = "این محموله بسته شده و امکان ثبت QR جدید ندارد." });
+
+        var qr = (qrCode ?? "").Trim();
+        if (qr.Length == 0 || qr.Length > 2800)
+            return Json(new { ok = false, message = "محتوای QR خالی یا بیش از حد مجاز است." });
+
+        var hash = HashQr(qr);
+        var protectedQr = QrProtector.Protect(qr);
+        var productCode = qr.Length >= 2 ? qr[..2] : "";
+        var actor = await GetActorAsync();
+
+        async Task RecordRejectedAsync(string code, string message)
+        {
+            db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
+                shipmentId, hash, protectedQr, code, message, productCode, actor));
+            await db.SaveChangesAsync();
+            await audit.WriteAsync("تلاش ناموفق اسکن QR گارانتی", "ProductWarrantyScanAttempt", shipmentId.ToString(), code + ": " + message);
+        }
+
+        var decoded = await DecodeQrAsync(qr);
+        if (decoded is null)
+        {
+            var message = "ساختار QR، کد محصول یا جدول رمزگشایی تاریخ معتبر نیست؛ کد ثبت نشد.";
+            await RecordRejectedAsync("Invalid", message);
+            return Json(new { ok = false, message });
+        }
+
+        if (await db.ProductWarrantyRegistrations.AnyAsync(x => x.QrHash == hash))
+        {
+            var message = "این QR قبلاً برای شروع گارانتی ثبت شده است؛ ثبت تکراری انجام نشد.";
+            await RecordRejectedAsync("Duplicate", message);
+            return Json(new { ok = false, message });
+        }
+
+        var registeredCount = await db.ProductWarrantyRegistrations.CountAsync(x => x.ShipmentId == shipmentId);
+        if (registeredCount >= shipment.DeclaredQuantity)
+        {
+            var message = "تعداد QRهای ثبت‌شده به سقف تعداد محموله رسیده است.";
+            await RecordRejectedAsync("QuantityLimit", message);
+            return Json(new { ok = false, message });
+        }
+
+        var product = decoded.Value.Product;
+        var registration = new WarrantyRegistration
+        {
+            ShipmentId = shipmentId, ProductId = product.Id,
+            QrHash = hash, QrProtected = protectedQr,
+            ProductCodeSnapshot = product.Code, ProductTitleSnapshot = product.Title,
+            PackageDate = decoded.Value.PackageDate,
+            WarrantyStartDate = NowIran().Date,
+            ScannedAtUtc = DateTime.UtcNow,
+            ScannedByEmployeeId = actor.EmployeeId, ScannedByName = actor.Name,
+            ScannedByUserName = actor.UserName, ScannedByPersonnelNumber = actor.PersonnelNumber
+        };
+        db.ProductWarrantyRegistrations.Add(registration);
+        db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
+            shipmentId, hash, protectedQr, "Accepted", "QR با موفقیت ثبت شد.",
+            product.Code, actor, registration));
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            db.ChangeTracker.Clear();
+            if (await db.ProductWarrantyRegistrations.AnyAsync(x => x.QrHash == hash))
+            {
+                db.ProductWarrantyScanAttempts.Add(NewScanAttempt(
+                    shipmentId, hash, protectedQr, "Duplicate",
+                    "این QR هم‌زمان در عملیات دیگری ثبت شده است؛ ثبت مجدد انجام نشد.",
+                    productCode, actor));
+                await db.SaveChangesAsync();
+                return Json(new { ok = false, message = "این QR قبلاً ثبت شده است؛ ثبت تکراری انجام نشد." });
+            }
+            throw;
+        }
+
+        await audit.WriteAsync("ثبت شروع گارانتی محصول با QR", "ProductWarrantyRegistration",
+            registration.Id.ToString(), product.Code + " - " + product.Title + " / " + PersianDateService.Format(registration.WarrantyStartDate));
+        return Json(new
+        {
+            ok = true, message = "QR با موفقیت ثبت شد.",
+            count = registeredCount + 1, expected = shipment.DeclaredQuantity,
+            item = new
+            {
+                productCode = product.Code, productTitle = product.Title,
+                packageDate = PersianDateService.Format(registration.PackageDate),
+                warrantyStartDate = PersianDateService.Format(registration.WarrantyStartDate)
+            }
+        });
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
+    public async Task<IActionResult> Preview(int shipmentId)
+    {
+        var vm = await BuildPreviewAsync(shipmentId);
+        if (vm is null) return NotFound();
+        return View(vm);
+    }
+
+    private async Task<WarrantyShipmentPreviewVm?> BuildPreviewAsync(int shipmentId)
+    {
+        var shipment = await db.ProductWarrantyShipments.AsNoTracking()
+            .Include(x => x.Customer).FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null) return null;
+        var rows = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Where(x => x.ShipmentId == shipmentId).OrderBy(x => x.ScannedAtUtc)
+            .Select(x => new WarrantyScanRowVm
+            {
+                Id = x.Id, ProductCode = x.ProductCodeSnapshot, ProductTitle = x.ProductTitleSnapshot,
+                PackageDate = PersianDateService.Format(x.PackageDate),
+                WarrantyStartDate = PersianDateService.Format(x.WarrantyStartDate),
+                ScannedAt = PersianDateService.FormatDateTime(PersianDateService.ToTehran(x.ScannedAtUtc))
+            }).ToListAsync();
+        return new WarrantyShipmentPreviewVm { Shipment = shipment, CustomerName = shipment.Customer.Name, Registrations = rows };
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Register"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmShipment(int shipmentId)
+    {
+        var shipment = await db.ProductWarrantyShipments.Include(x => x.Registrations)
+            .FirstOrDefaultAsync(x => x.Id == shipmentId);
+        if (shipment is null) return NotFound();
+        if (shipment.Status != WarrantyShipmentStatuses.Draft)
+            return RedirectToAction(nameof(Details), new { id = shipmentId });
+        if (shipment.Registrations.Count == 0)
+        {
+            TempData["Error"] = "برای تأیید محموله، حداقل یک QR معتبر باید ثبت شده باشد.";
+            return RedirectToAction(nameof(Preview), new { shipmentId });
+        }
+        if (shipment.Registrations.Count > shipment.DeclaredQuantity)
+        {
+            TempData["Error"] = "تعداد QR ثبت‌شده از تعداد اعلامی محموله بیشتر است و تأیید امکان‌پذیر نیست.";
+            return RedirectToAction(nameof(Preview), new { shipmentId });
+        }
+
+        var actor = await GetActorAsync();
+        shipment.Status = WarrantyShipmentStatuses.Confirmed;
+        shipment.ConfirmedAtUtc = DateTime.UtcNow;
+        shipment.ConfirmedByEmployeeId = actor.EmployeeId;
+        shipment.ConfirmedByName = actor.Name;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("تأیید نهایی محموله شروع گارانتی", "ProductWarrantyShipment", shipment.Id.ToString(),
+            shipment.ShipmentNumber + " / " + shipment.Registrations.Count + " QR");
+        TempData["Success"] = "محموله نهایی شد و شروع گارانتی QRهای ثبت‌شده قطعی گردید.";
+        return RedirectToAction(nameof(Details), new { id = shipment.Id });
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Register")]
+    public async Task<IActionResult> Details(int id)
+    {
+        var vm = await BuildPreviewAsync(id);
+        if (vm is null) return NotFound();
+        return View(vm);
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Inquiry")]
+    public async Task<IActionResult> Inquiry()
+    {
+        return View(new WarrantyInquiryVm
+        {
+            Customers = await db.ProductWarrantyCustomers.AsNoTracking()
+                .Where(x => x.IsActive).OrderBy(x => x.Name).ToListAsync()
+        });
+    }
+
+    [HttpPost, Authorize(Policy = "ProductWarranty.Inquiry"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> QueryQr(string? qrCode, string? returnReference, int? customerId)
+    {
+        var qr = (qrCode ?? "").Trim();
+        if (qr.Length == 0 || qr.Length > 2800)
+            return Json(new { ok = false, message = "کد QR خالی یا بیش از حد مجاز است." });
+
+        var hash = HashQr(qr);
+        var protectedQr = QrProtector.Protect(qr);
+        var today = NowIran().Date;
+        var actor = await GetActorAsync();
+        var registration = await db.ProductWarrantyRegistrations.AsNoTracking()
+            .Include(x => x.Product).Include(x => x.Shipment).ThenInclude(x => x.Customer)
+            .FirstOrDefaultAsync(x => x.QrHash == hash);
+        var selectedCustomerId = customerId.HasValue &&
+            await db.ProductWarrantyCustomers.AnyAsync(x => x.Id == customerId.Value)
+                ? customerId : null;
+
+        int? elapsed = null, remaining = null;
+        bool? within = null;
+        var resultCode = registration is null ? "NotFound" : "Found";
+        var message = registration is null
+            ? "برای این QR سابقه شروع گارانتی پیدا نشد."
+            : "اطلاعات شروع گارانتی با موفقیت بازیابی شد.";
+        if (registration is not null)
+        {
+            elapsed = Math.Max(0, (today - registration.WarrantyStartDate.Date).Days);
+            if (registration.Product.WarrantyDurationDays.HasValue)
+            {
+                remaining = registration.Product.WarrantyDurationDays.Value - elapsed.Value;
+                within = remaining.Value >= 0;
+            }
+        }
+
+        var log = new WarrantyInquiryLog
+        {
+            RegistrationId = registration?.Id, CustomerId = selectedCustomerId,
+            QrHash = hash, QrProtected = protectedQr,
+            ReturnReference = (returnReference ?? "").Trim(),
+            ResultCode = resultCode, QueryDate = today, QueriedAtUtc = DateTime.UtcNow,
+            ElapsedDays = elapsed, DaysRemaining = remaining, IsWithinWarranty = within,
+            Message = message, QueriedByEmployeeId = actor.EmployeeId,
+            QueriedByName = actor.Name, QueriedByUserName = actor.UserName,
+            QueriedByPersonnelNumber = actor.PersonnelNumber
+        };
+        db.ProductWarrantyInquiryLogs.Add(log);
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("استعلام QR گارانتی محصول", "ProductWarrantyInquiryLog",
+            log.Id.ToString(), resultCode + (registration is null ? "" : " / " + registration.ProductTitleSnapshot));
+
+        if (registration is null)
+            return Json(new { ok = true, found = false, message, queryDate = PersianDateService.Format(today) });
+
+        return Json(new
+        {
+            ok = true, found = true, message,
+            productCode = registration.ProductCodeSnapshot,
+            productTitle = registration.ProductTitleSnapshot,
+            customerName = registration.Shipment.Customer.Name,
+            shipmentNumber = registration.Shipment.ShipmentNumber,
+            packageDate = PersianDateService.Format(registration.PackageDate),
+            warrantyStartDate = PersianDateService.Format(registration.WarrantyStartDate),
+            queryDate = PersianDateService.Format(today),
+            elapsedDays = elapsed,
+            warrantyDurationDays = registration.Product.WarrantyDurationDays,
+            daysRemaining = remaining,
+            isWithinWarranty = within
+        });
+    }
+
+    [HttpGet, Authorize(Policy = "ProductWarranty.Reports")]
+    public async Task<IActionResult> InquiryHistory()
+    {
+        var rows = await db.ProductWarrantyInquiryLogs.AsNoTracking()
+            .Include(x => x.Registration)
+            .OrderByDescending(x => x.QueriedAtUtc).Take(500).ToListAsync();
+        return View(rows);
+    }
+}

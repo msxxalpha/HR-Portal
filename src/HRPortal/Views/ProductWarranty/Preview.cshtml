@@ -1,0 +1,48 @@
+@model WarrantyShipmentPreviewVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "پیش‌نمایش محموله گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">ویزارد ثبت گارانتی · مرحله ۳ از ۳</span><h1>پیش‌نمایش و تأیید محموله</h1><p>@Model.Shipment.ShipmentNumber · @Model.CustomerName</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Scan?shipmentId=@Model.Shipment.Id">بازگشت به اسکن QR</a></section>
+    <div class="pw-steps"><span class="is-done"><b>✓</b> اطلاعات محموله</span><i></i><span class="is-done"><b>✓</b> اسکن QR محصولات</span><i></i><span class="is-current"><b>۳</b> پیش‌نمایش و تأیید</span></div>
+    <section class="pw-kpis pw-preview-kpis">
+        <article class="pw-kpi"><span>مشتری</span><strong class="pw-kpi-text">@Model.CustomerName</strong></article>
+        <article class="pw-kpi"><span>تعداد اعلامی</span><strong>@Model.Shipment.DeclaredQuantity</strong></article>
+        <article class="pw-kpi"><span>QRهای معتبر ثبت‌شده</span><strong>@Model.RegisteredCount</strong></article>
+        <article class="pw-kpi"><span>باقی‌مانده تا تعداد اعلامی</span><strong>@Model.Difference</strong></article>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>خلاصه اطلاعات محموله</h2><p>اطلاعات نهایی پیش از ثبت قطعی</p></div><span class="pw-status">@(WarrantyShipmentStatuses.ToPersian(Model.Shipment.Status))</span></div>
+        <div class="pw-summary-grid">
+            <div><small>شماره محموله</small><strong>@Model.Shipment.ShipmentNumber</strong></div>
+            <div><small>تاریخ ارسال</small><strong>@HRPortal.Services.PersianDateService.Format(Model.Shipment.ShipmentDate)</strong></div>
+            <div><small>شماره حواله انبار</small><strong>@(string.IsNullOrWhiteSpace(Model.Shipment.WarehouseVoucherNumber)?"—":Model.Shipment.WarehouseVoucherNumber)</strong></div>
+            <div><small>ثبت‌کننده</small><strong>@Model.Shipment.CreatedByName</strong></div>
+            <div class="pw-summary-wide"><small>توضیحات</small><strong>@(string.IsNullOrWhiteSpace(Model.Shipment.Description)?"—":Model.Shipment.Description)</strong></div>
+        </div>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>فهرست محصولات شناسایی‌شده</h2><p>تاریخ شروع گارانتی برای هر ردیف در زمان اسکن ذخیره شده است.</p></div><span class="pw-chip">@Model.RegisteredCount ردیف</span></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table"><thead><tr><th>ردیف</th><th>کد</th><th>محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان ثبت</th></tr></thead><tbody>
+        @for(var i=0;i<Model.Registrations.Count;i++){var r=Model.Registrations[i];<tr><td>@(i+1)</td><td class="pw-code">@r.ProductCode</td><td>@r.ProductTitle</td><td>@r.PackageDate</td><td>@r.WarrantyStartDate</td><td>@r.ScannedAt</td></tr>}
+        @if(Model.Registrations.Count==0){<tr><td colspan="6" class="pw-empty-cell">هیچ QR معتبری ثبت نشده است.</td></tr>}
+        </tbody></table></div>
+    </section>
+    @if(Model.Shipment.Status==WarrantyShipmentStatuses.Draft)
+    {
+        @if(Model.Difference>0){<div class="pw-alert pw-alert-warning">تعداد QRهای ثبت‌شده از تعداد اعلامی کمتر است. در صورت تأیید، فقط @Model.RegisteredCount محصول ثبت‌شده دارای شروع گارانتی خواهد بود؛ @Model.Difference ردیف باقی‌مانده ثبت نشده محسوب می‌شود.</div>}
+        <div class="pw-footer-actions">
+            <a class="pw-btn pw-btn-outline" href="/ProductWarranty/Scan?shipmentId=@Model.Shipment.Id">اصلاح / ادامه اسکن</a>
+            <form asp-action="ConfirmShipment" method="post" onsubmit="return confirm('اطلاعات محموله و شروع گارانتی QRهای ثبت‌شده به‌صورت قطعی تأیید شود؟ پس از تأیید امکان افزودن QR وجود ندارد.');">
+                @Html.AntiForgeryToken()<input type="hidden" name="shipmentId" value="@Model.Shipment.Id" />
+                <button class="pw-btn pw-btn-primary" type="submit" disabled="@(Model.RegisteredCount==0)">تأیید نهایی محموله و ثبت قطعی</button>
+            </form>
+        </div>
+    }
+    else
+    {
+        <div class="pw-alert pw-alert-success">این محموله در تاریخ @HRPortal.Services.PersianDateService.Format(Model.Shipment.ConfirmedAtUtc.HasValue ? HRPortal.Services.PersianDateService.ToTehran(Model.Shipment.ConfirmedAtUtc.Value) : Model.Shipment.ShipmentDate) تأیید نهایی شده است.</div>
+    }
+</div>

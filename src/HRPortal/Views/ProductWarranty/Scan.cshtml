@@ -1,0 +1,44 @@
+@model WarrantyScanVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "اسکن QR و ثبت شروع گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">ویزارد ثبت گارانتی · مرحله ۲ از ۳</span><h1>اسکن QR محصولات محموله</h1><p>@Model.Shipment.ShipmentNumber · مشتری: @Model.CustomerName · حواله: @(string.IsNullOrWhiteSpace(Model.Shipment.WarehouseVoucherNumber)?"—":Model.Shipment.WarehouseVoucherNumber)</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Shipments">فهرست محموله‌ها</a></section>
+    <div class="pw-steps"><span class="is-done"><b>✓</b> اطلاعات محموله</span><i></i><span class="is-current"><b>۲</b> اسکن QR محصولات</span><i></i><span><b>۳</b> پیش‌نمایش و تأیید</span></div>
+    <section class="pw-card pw-scan-layout">
+        <div class="pw-scan-main">
+            <div class="pw-section-head"><div><h2>بارکدخوان QR اختصاصی</h2><p>اسکن دوربین فقط روی قالب QR فعال است؛ بارکدهای میله‌ای توسط این اسکنر پشتیبانی و خوانده نمی‌شوند.</p></div><span class="pw-chip">فقط QR Code</span></div>
+            <div class="pw-qr-reader" id="pw-qr-reader" data-pw-qr-reader></div>
+            <div class="pw-scan-status" id="pw-scan-status" aria-live="polite">برای شروع، دسترسی دوربین را تأیید کنید و QR محصول را مقابل دوربین قرار دهید.</div>
+            <div class="pw-qr-controls"><button type="button" class="pw-btn pw-btn-primary" id="pw-start-camera">شروع / اتصال مجدد دوربین</button><button type="button" class="pw-btn pw-btn-outline" id="pw-stop-camera">توقف دوربین</button></div>
+            <form asp-action="ScanQr" method="post" data-pw-qr-form data-pw-mode="scan" data-pw-shipment="@Model.Shipment.Id">
+                @Html.AntiForgeryToken()<input type="hidden" name="shipmentId" value="@Model.Shipment.Id" /><input type="hidden" name="qrCode" />
+            </form>
+            <div class="pw-hint">تاریخ شروع گارانتی برای هر محصول به‌صورت مستقل و برابر تاریخ روز سامانه در لحظه خواندن QR ثبت می‌شود. QR تکراری یا نامعتبر پذیرفته نخواهد شد.</div>
+        </div>
+        <aside class="pw-scan-summary">
+            <span>تعداد QR ثبت‌شده</span><strong id="pw-registered-count" data-pw-count="@Model.RegisteredCount">@Model.RegisteredCount</strong>
+            <small>از @Model.Shipment.DeclaredQuantity محصول اعلام‌شده</small>
+            <div class="pw-progress"><span id="pw-scan-progress" style="width:@(Model.Shipment.DeclaredQuantity == 0 ? 0 : Model.RegisteredCount * 100.0 / Model.Shipment.DeclaredQuantity)%"></span></div>
+            <div class="pw-summary-line"><span>تاریخ ارسال</span><b>@HRPortal.Services.PersianDateService.Format(Model.Shipment.ShipmentDate)</b></div>
+            <div class="pw-summary-line"><span>مشتری</span><b>@Model.CustomerName</b></div>
+            <a class="pw-btn pw-btn-outline pw-btn-block" href="/ProductWarranty/Preview?shipmentId=@Model.Shipment.Id">مشاهده پیش‌نمایش محموله</a>
+        </aside>
+    </section>
+    <section class="pw-card">
+        <div class="pw-section-head"><div><h2>ردیف‌های ثبت‌شده</h2><p>برای هر QR فقط یک شروع گارانتی یکتا ثبت می‌شود.</p></div><span class="pw-chip"><span id="pw-table-count">@Model.Registrations.Count</span> ردیف</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="جستجو در محصولات ثبت‌شده..." /></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table">
+            <thead><tr><th>ردیف</th><th>کد محصول</th><th>عنوان محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان ثبت</th></tr></thead>
+            <tbody id="pw-registration-rows">
+            @for(var i=0;i<Model.Registrations.Count;i++){var r=Model.Registrations[i];<tr><td>@(i+1)</td><td class="pw-code">@r.ProductCode</td><td>@r.ProductTitle</td><td>@r.PackageDate</td><td>@r.WarrantyStartDate</td><td>@r.ScannedAt</td></tr>}
+            @if(Model.Registrations.Count==0){<tr id="pw-no-rows"><td colspan="6" class="pw-empty-cell">هنوز QR معتبری در این محموله خوانده نشده است.</td></tr>}
+            </tbody>
+        </table></div>
+    </section>
+    <div class="pw-footer-actions"><a class="pw-btn pw-btn-outline" href="/ProductWarranty/CreateShipment">بازگشت به مرحله قبل</a><a class="pw-btn pw-btn-primary" href="/ProductWarranty/Preview?shipmentId=@Model.Shipment.Id">پایان اسکن و مشاهده پیش‌نمایش ←</a></div>
+</div>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

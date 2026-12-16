@@ -1,0 +1,29 @@
+@model WarrantyShipmentPreviewVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "جزئیات محموله گارانتی";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">سوابق محموله / گارانتی</span><h1>جزئیات محموله @Model.Shipment.ShipmentNumber</h1><p>مشتری: @Model.CustomerName · تاریخ ارسال: @HRPortal.Services.PersianDateService.Format(Model.Shipment.ShipmentDate)</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Shipments">بازگشت به فهرست</a></section>
+    <section class="pw-card">
+        <div class="pw-summary-grid">
+            <div><small>شماره حواله انبار</small><strong>@(string.IsNullOrWhiteSpace(Model.Shipment.WarehouseVoucherNumber)?"—":Model.Shipment.WarehouseVoucherNumber)</strong></div>
+            <div><small>تعداد اعلامی</small><strong>@Model.Shipment.DeclaredQuantity</strong></div>
+            <div><small>تعداد QR ثبت‌شده</small><strong>@Model.RegisteredCount</strong></div>
+            <div><small>وضعیت</small><strong>@WarrantyShipmentStatuses.ToPersian(Model.Shipment.Status)</strong></div>
+            <div><small>ایجادکننده</small><strong>@Model.Shipment.CreatedByName</strong></div>
+            <div><small>تاریخ ایجاد</small><strong>@HRPortal.Services.PersianDateService.FormatDateTime(HRPortal.Services.PersianDateService.ToTehran(Model.Shipment.CreatedAtUtc))</strong></div>
+            <div class="pw-summary-wide"><small>توضیحات</small><strong>@Model.Shipment.Description</strong></div>
+        </div>
+    </section>
+    @if(Model.Shipment.Status==WarrantyShipmentStatuses.Draft){<div class="pw-footer-actions"><a class="pw-btn pw-btn-primary" href="/ProductWarranty/Scan?shipmentId=@Model.Shipment.Id">ادامه اسکن QR</a><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Preview?shipmentId=@Model.Shipment.Id">پیش‌نمایش و تأیید</a></div>}
+    <section class="pw-card"><div class="pw-section-head"><div><h2>محصولات ثبت‌شده در محموله</h2><p>QR خام در فهرست نمایش داده نمی‌شود.</p></div><span class="pw-chip">@Model.RegisteredCount ردیف</span></div>
+        <div class="pw-toolbar"><input class="pw-search" type="search" placeholder="فیلتر محصول..." /></div>
+        <div class="pw-table-wrap"><table class="pw-filter-table" data-pw-paginate="true" data-pw-page-size="25"><thead><tr><th>ردیف</th><th>کد محصول</th><th>عنوان محصول</th><th>تاریخ بسته‌بندی</th><th>شروع گارانتی</th><th>زمان خواندن</th></tr></thead><tbody>
+        @for(var i=0;i<Model.Registrations.Count;i++){var r=Model.Registrations[i];<tr><td>@(i+1)</td><td class="pw-code">@r.ProductCode</td><td>@r.ProductTitle</td><td>@r.PackageDate</td><td>@r.WarrantyStartDate</td><td>@r.ScannedAt</td></tr>}
+        @if(Model.RegisteredCount==0){<tr><td colspan="6" class="pw-empty-cell">محصولی در این محموله ثبت نشده است.</td></tr>}
+        </tbody></table></div>
+    </section>
+</div>
+<script src="~/js/product-warranty.js" asp-append-version="true"></script>

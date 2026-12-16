@@ -112,8 +112,8 @@
                 </details>
             }
             @if (isAdmin || Can("ContractRenewal.Manage") || Can("ContractRenewal.View") || Can("ContractRenewal.List") || Can("ContractRenewal.Reports") || Can("ContractRenewal.Create") || Can("ContractRenewal.Settings") || Can("ContractRenewal.Evaluation.Manage") || Can("ContractRenewal.Workflow") || Can("MonthlyPerformance.View") ||
-                Can("MonthlyPerformance.Evaluate") || Can("MonthlyPerformance.Manage") || Can("MonthlyPerformance.Reports") || Can("Suggestions.Submit") || Can("Suggestions.ViewAll") || Can("Suggestions.Manage") || Can("Suggestions.Reports") || Can("EngineeringDocuments.View") || Can("EngineeringDocuments.Manage")) {
-                <details class="nav-group" open="@(Context.Request.Path.StartsWithSegments("/EmployeeContracts") || (Context.Request.Path.StartsWithSegments("/MonthlyPerformance") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceAdmin") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceReports") || Context.Request.Path.StartsWithSegments("/Suggestions") || Context.Request.Path.StartsWithSegments("/EngineeringDocuments")) ? "open" : null)">
+                Can("MonthlyPerformance.Evaluate") || Can("MonthlyPerformance.Manage") || Can("MonthlyPerformance.Reports") || Can("Suggestions.Submit") || Can("Suggestions.ViewAll") || Can("Suggestions.Manage") || Can("Suggestions.Reports") || Can("EngineeringDocuments.View") || Can("EngineeringDocuments.Manage") || Can("ProductWarranty.Manage") || Can("ProductWarranty.Register") || Can("ProductWarranty.Inquiry") || Can("ProductWarranty.Reports")) {
+                <details class="nav-group" open="@(Context.Request.Path.StartsWithSegments("/EmployeeContracts") || (Context.Request.Path.StartsWithSegments("/MonthlyPerformance") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceAdmin") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceReports") || Context.Request.Path.StartsWithSegments("/Suggestions") || Context.Request.Path.StartsWithSegments("/EngineeringDocuments") || Context.Request.Path.StartsWithSegments("/ProductWarranty")) ? "open" : null)">
                     <summary><span class="nav-icon">▦</span>ماژول‌ها</summary>
                     <div class="nav-submenu">
                         @if (isAdmin || Can("ContractRenewal.Manage") || Can("ContractRenewal.View") || Can("ContractRenewal.List") || Can("ContractRenewal.Reports") || Can("ContractRenewal.Create") || Can("ContractRenewal.Settings") || Can("ContractRenewal.Evaluation.Manage") || Can("ContractRenewal.Workflow")) {
@@ -169,6 +169,33 @@
                             </div>
                         </details>
                         }
+                        @if (Can("ProductWarranty.Manage") || Can("ProductWarranty.Register") || Can("ProductWarranty.Inquiry") || Can("ProductWarranty.Reports")) {
+                        <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty") ? "open" : null)">
+                            <summary>ماژول‌های حوزه بازرگانی</summary>
+                            <div class="nav-submenu nav-submenu-nested">
+                                <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty") ? "open" : null)">
+                                    <summary>مدیریت گارانتی محصولات</summary>
+                                    <div class="nav-submenu nav-submenu-nested">
+                                        @if (Can("ProductWarranty.Reports")) { <a href="/ProductWarranty/Dashboard">داشبورد و گزارش‌های گارانتی</a> }
+                                        @if (Can("ProductWarranty.Register")) {
+                                            <a href="/ProductWarranty/CreateShipment">ثبت محموله و شروع گارانتی</a>
+                                            <a href="/ProductWarranty/Shipments">فهرست محموله‌ها و سوابق ثبت</a>
+                                        }
+                                        @if (Can("ProductWarranty.Inquiry")) {
+                                            <a href="/ProductWarranty/Inquiry">استعلام گارانتی محصول</a>
+                                        }
+                                        @if (Can("ProductWarranty.Manage")) {
+                                            <a href="/ProductWarranty/Customers">مدیریت مشتریان</a>
+                                            <a href="/ProductWarranty/Products">مدیریت محصولات</a>
+                                            <a href="/ProductWarranty/CodeMaps">مدیریت کدهای رمزگشایی تاریخ</a>
+                                        }
+                                        @if (Can("ProductWarranty.Reports")) { <a href="/ProductWarranty/InquiryHistory">سوابق استعلام گارانتی</a> }
+                                    </div>
+                                </details>
+                            </div>
+                        </details>
+                        }
+
                     </div>
                 </details>
             }

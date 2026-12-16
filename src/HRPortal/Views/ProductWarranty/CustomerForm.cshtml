@@ -1,0 +1,24 @@
+@model WarrantyCustomerFormVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = Model.Customer.Id == 0 ? "ثبت مشتری" : "ویرایش مشتری";
+}
+<link rel="stylesheet" href="~/css/product-warranty.css" asp-append-version="true" />
+<div class="pw">
+    <section class="pw-page-head"><div><span class="pw-eyebrow">اطلاعات پایه / حوزه بازرگانی</span><h1>@ViewData["Title"]</h1><p>مشخصات مشتری را ثبت یا اصلاح کنید.</p></div><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Customers">بازگشت به فهرست</a></section>
+    <section class="pw-card">
+        <form asp-action="SaveCustomer" method="post" class="pw-form-grid">
+            @Html.AntiForgeryToken()
+            <input asp-for="Customer.Id" type="hidden" />
+            <label>کد مشتری<input asp-for="Customer.CustomerCode" maxlength="40" /></label>
+            <label class="pw-field-wide">نام مشتری <b>*</b><input asp-for="Customer.Name" required maxlength="200" /></label>
+            <label>نام رابط<input asp-for="Customer.ContactPerson" maxlength="100" /></label>
+            <label>تلفن / موبایل<input asp-for="Customer.Phone" maxlength="40" /></label>
+            <label>ایمیل<input asp-for="Customer.Email" type="email" maxlength="200" /></label>
+            <label class="pw-field-wide">آدرس<textarea asp-for="Customer.Address" rows="2" maxlength="1000"></textarea></label>
+            <label class="pw-field-wide">توضیحات<textarea asp-for="Customer.Notes" rows="2" maxlength="1000"></textarea></label>
+            <label class="pw-check"><input asp-for="Customer.IsActive" /> مشتری فعال باشد</label>
+            <div class="pw-form-actions pw-field-wide"><button class="pw-btn pw-btn-primary" type="submit">ذخیره اطلاعات</button><a class="pw-btn pw-btn-outline" href="/ProductWarranty/Customers">انصراف</a></div>
+        </form>
+    </section>
+</div>

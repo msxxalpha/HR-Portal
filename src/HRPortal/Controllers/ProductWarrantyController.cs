@@ -117,7 +117,7 @@ public class ProductWarrantyController(
             .FirstOrDefaultAsync(x => x.Code == productCode && x.IsActive);
         if (product is null) return null;
 
-        var yearCode = normalizedQr.Substring(2, 1);
+        var yearCode = normalizedQr.Substring(2, 1).ToUpperInvariant();
         var monthCode = normalizedQr.Substring(3, 1).ToUpperInvariant();
         var dayCode = normalizedQr.Substring(4, 2);
 
@@ -762,13 +762,9 @@ public class ProductWarrantyController(
                 if (string.IsNullOrWhiteSpace(groupText) && string.IsNullOrWhiteSpace(codeKey) &&
                     string.IsNullOrWhiteSpace(valueKey)) continue;
 
-                if (!int.TryParse(groupText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var group) ||
-                    !int.TryParse(valueKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericValue))
+                if (!int.TryParse(groupText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var group))
                 {
-                    if (group is 1 or 2)
-                        errors.Add("ردیف " + row + ": مقدار عددی گروه یا ValueKey معتبر نیست.");
-                    else
-                        errors.Add("ردیف " + row + ": مقدار ValueKey معتبر نیست.");
+                    errors.Add("ردیف " + row + ": مقدار Grp معتبر نیست.");
                     continue;
                 }
 
@@ -797,7 +793,8 @@ public class ProductWarrantyController(
                     case 3:
                         type = WarrantyDateCodeTypes.DayCharacter;
                         encodedCode = codeKey;
-                        decodedValue = numericValue;
+                        decodedValue = int.TryParse(valueKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var characterValue)
+                            ? characterValue : 0;
                         valid = encodedCode.Length == 1 && encodedCode.All(char.IsAsciiLetterOrDigit) &&
                             decodedValue is >= 1 and <= 9;
                         break;
@@ -806,7 +803,8 @@ public class ProductWarrantyController(
                         var parsedDay = int.TryParse(codeKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var day)
                             ? day : 0;
                         encodedCode = parsedDay.ToString("00", CultureInfo.InvariantCulture);
-                        decodedValue = numericValue;
+                        decodedValue = int.TryParse(valueKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var keyValue)
+                            ? keyValue : 0;
                         valid = parsedDay is >= 1 and <= 30 && decodedValue is >= 1 and <= 9;
                         break;
                     default:

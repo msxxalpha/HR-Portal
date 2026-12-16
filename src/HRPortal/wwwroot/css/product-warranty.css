@@ -134,10 +134,3 @@
 .pw-usb-scan input:focus{outline:2px solid rgba(54,125,174,.22);border-color:#4b91bd}
 .pw-usb-scan small{color:#7b8e9f;font-size:.69rem;line-height:1.9}
 
-
-/* Clear focus affordance for handheld USB HID / keyboard wedge scanners. */
-.pw a.pw-btn-primary{color:#fff!important}
-.pw-usb-scan input{min-height:48px;font-size:1.05rem;font-weight:800;letter-spacing:.04em}
-.pw-usb-scan input:focus{outline:3px solid rgba(54,125,174,.22);border-color:#367dae;box-shadow:0 0 0 3px rgba(54,125,174,.08)}
-.pw-usb-scan-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.pw-usb-scan-actions small{flex:1;min-width:220px}

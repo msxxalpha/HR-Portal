@@ -155,7 +155,7 @@ END;
 IF EXISTS (
     SELECT 1 FROM sys.check_constraints
     WHERE name=N'CK_ProductWarrantyDateCodeMappings_Type'
-      AND definition NOT LIKE N'%DayCharacter%'
+      AND (definition NOT LIKE N'%DayCharacter%' OR definition NOT LIKE N'%DayKey%')
 )
     ALTER TABLE dbo.ProductWarrantyDateCodeMappings DROP CONSTRAINT CK_ProductWarrantyDateCodeMappings_Type;
 IF NOT EXISTS (

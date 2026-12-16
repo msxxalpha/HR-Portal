@@ -71,7 +71,7 @@ public class WarrantyRegistration
     public int ShipmentId { get; set; }
     public int ProductId { get; set; }
     [MaxLength(64)] public string QrHash { get; set; } = "";
-    [MaxLength(4096)] public string QrProtected { get; set; } = "";
+    public string QrProtected { get; set; } = "";
     [MaxLength(2)] public string ProductCodeSnapshot { get; set; } = "";
     [MaxLength(250)] public string ProductTitleSnapshot { get; set; } = "";
     public DateTime PackageDate { get; set; }
@@ -93,7 +93,7 @@ public class WarrantyScanAttempt
     public int ShipmentId { get; set; }
     public long? RegistrationId { get; set; }
     [MaxLength(64)] public string QrHash { get; set; } = "";
-    [MaxLength(4096)] public string QrProtected { get; set; } = "";
+    public string QrProtected { get; set; } = "";
     [MaxLength(20)] public string ResultCode { get; set; } = "";
     [MaxLength(500)] public string Message { get; set; } = "";
     [MaxLength(2)] public string ProductCode { get; set; } = "";
@@ -113,7 +113,7 @@ public class WarrantyInquiryLog
     public long? RegistrationId { get; set; }
     public int? CustomerId { get; set; }
     [MaxLength(64)] public string QrHash { get; set; } = "";
-    [MaxLength(4096)] public string QrProtected { get; set; } = "";
+    public string QrProtected { get; set; } = "";
     [MaxLength(200)] public string ReturnReference { get; set; } = "";
     [MaxLength(20)] public string ResultCode { get; set; } = "";
     public DateTime QueryDate { get; set; }

@@ -40,7 +40,7 @@ public class ProductWarrantyController(
     }
 
     private static string HashQr(string value) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.Trim())));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(NormalizeDigits(value.Trim()))));
 
     private static string NormalizeDigits(string value)
     {

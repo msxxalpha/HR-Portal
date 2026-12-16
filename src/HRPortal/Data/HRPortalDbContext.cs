@@ -662,7 +662,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.ToTable("ProductWarrantyRegistrations");
             e.HasKey(x => x.Id);
             e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
-            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.QrProtected).HasColumnType("nvarchar(max)").IsRequired();
             e.Property(x => x.ProductCodeSnapshot).HasMaxLength(2).IsRequired();
             e.Property(x => x.ProductTitleSnapshot).HasMaxLength(250).IsRequired();
             e.Property(x => x.PackageDate).HasColumnType("date");
@@ -681,7 +681,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.ToTable("ProductWarrantyScanAttempts");
             e.HasKey(x => x.Id);
             e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
-            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.QrProtected).HasColumnType("nvarchar(max)").IsRequired();
             e.Property(x => x.ResultCode).HasMaxLength(20).IsRequired();
             e.Property(x => x.Message).HasMaxLength(500).IsRequired();
             e.Property(x => x.ProductCode).HasMaxLength(2).IsRequired();
@@ -697,7 +697,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.ToTable("ProductWarrantyInquiryLogs");
             e.HasKey(x => x.Id);
             e.Property(x => x.QrHash).HasMaxLength(64).IsRequired();
-            e.Property(x => x.QrProtected).HasMaxLength(4096).IsRequired();
+            e.Property(x => x.QrProtected).HasColumnType("nvarchar(max)").IsRequired();
             e.Property(x => x.ReturnReference).HasMaxLength(200).IsRequired();
             e.Property(x => x.ResultCode).HasMaxLength(20).IsRequired();
             e.Property(x => x.QueryDate).HasColumnType("date");

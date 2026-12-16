@@ -176,7 +176,16 @@
                                 <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty") ? "open" : null)">
                                     <summary>مدیریت گارانتی محصولات</summary>
                                     <div class="nav-submenu nav-submenu-nested">
-                                        @if (Can("ProductWarranty.Reports")) { <a href="/ProductWarranty/Dashboard">داشبورد و گزارش‌های گارانتی</a> }
+                                        @if (Can("ProductWarranty.Manage")) {
+                                            <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty/Customers") || Context.Request.Path.StartsWithSegments("/ProductWarranty/Products") || Context.Request.Path.StartsWithSegments("/ProductWarranty/CodeMaps") ? "open" : null)">
+                                                <summary>اطلاعات پایه</summary>
+                                                <div class="nav-submenu nav-submenu-nested">
+                                                    <a href="/ProductWarranty/Customers">مدیریت مشتریان</a>
+                                                    <a href="/ProductWarranty/Products">مدیریت محصولات</a>
+                                                    <a href="/ProductWarranty/CodeMaps">مدیریت کدهای رمزگشایی تاریخ</a>
+                                                </div>
+                                            </details>
+                                        }
                                         @if (Can("ProductWarranty.Register")) {
                                             <a href="/ProductWarranty/CreateShipment">ثبت محموله و شروع گارانتی</a>
                                             <a href="/ProductWarranty/Shipments">فهرست محموله‌ها و سوابق ثبت</a>
@@ -184,12 +193,15 @@
                                         @if (Can("ProductWarranty.Inquiry")) {
                                             <a href="/ProductWarranty/Inquiry">استعلام گارانتی محصول</a>
                                         }
-                                        @if (Can("ProductWarranty.Manage")) {
-                                            <a href="/ProductWarranty/Customers">مدیریت مشتریان</a>
-                                            <a href="/ProductWarranty/Products">مدیریت محصولات</a>
-                                            <a href="/ProductWarranty/CodeMaps">مدیریت کدهای رمزگشایی تاریخ</a>
+                                        @if (Can("ProductWarranty.Reports")) {
+                                            <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty/Dashboard") || Context.Request.Path.StartsWithSegments("/ProductWarranty/InquiryHistory") ? "open" : null)">
+                                                <summary>گزارشها</summary>
+                                                <div class="nav-submenu nav-submenu-nested">
+                                                    <a href="/ProductWarranty/Dashboard">داشبورد و گزارش تحلیلی گارانتی</a>
+                                                    <a href="/ProductWarranty/InquiryHistory">سوابق استعلام گارانتی</a>
+                                                </div>
+                                            </details>
                                         }
-                                        @if (Can("ProductWarranty.Reports")) { <a href="/ProductWarranty/InquiryHistory">سوابق استعلام گارانتی</a> }
                                     </div>
                                 </details>
                             </div>

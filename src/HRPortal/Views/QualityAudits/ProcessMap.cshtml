@@ -23,7 +23,7 @@
     </section>
     <section class="qa-card">
         <div class="qa-section-head"><div><h2>فرایندهای ثبت‌شده</h2><p>برای اصلاح اطلاعات، فیلدهای هر ردیف را ویرایش و ذخیره کنید.</p></div><span class="qa-chip">@Model.Count.ToString("N0") فرایند</span></div>
-        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در عنوان، نوع، سطح و توضیحات..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در عنوان، نوع، سطح و توضیحات..." /><select data-qa-filter data-column="2"><option value="">همه سطوح</option><option>سطح 0</option><option>سطح 1</option><option>سطح 2</option><option>سطح 3</option><option>سطح 4</option></select><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
         <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
             <thead><tr><th>عنوان</th><th>نوع</th><th>سطح</th><th>والد</th><th>توضیحات</th><th>ترتیب</th><th>وضعیت / عملیات</th></tr></thead>
             <tbody>

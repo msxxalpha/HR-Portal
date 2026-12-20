@@ -1,0 +1,39 @@
+@model QualityAuditRootCauseVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = Model.ActionType=="Reactive"?"اقدامات واکنشی":"اقدامات اصلاحی";
+    var isReactive = Model.ActionType=="Reactive";
+    var nextType = isReactive ? "Corrective" : "Corrective";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله @(isReactive?4:5) از ۶</span><h1>@(isReactive?"تعریف اقدامات واکنشی":"تعریف اقدامات اصلاحی")</h1><p>@Model.Nonconformity.NonconformityCode · مسئول، زمان شروع و پایان هر اقدام را مشخص کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/FiveWhy/@Model.Nonconformity.Id?taskId=@Model.Task.Id">بازگشت به 5Why</a></section>
+    <div class="qa-stepper"><span class="done">۱. مرور مغایرت</span><i></i><span class="done">۲. تحلیل عوامل 6M</span><i></i><span class="done">۳. روش 5Why</span><i></i><span class="@(isReactive?"active":"done")">۴. اقدامات واکنشی</span><i></i><span class="@(isReactive?"":"active")">۵. اقدامات اصلاحی</span><i></i><span>۶. پیش‌نمایش</span></div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <div class="qa-section-head"><div><h2>افزودن اقدام @(isReactive?"واکنشی":"اصلاحی")</h2><p>@(isReactive?"اقدام فوری برای کنترل پیامد و جلوگیری از گسترش مغایرت":"اقدام برای حذف علت ریشه‌ای و جلوگیری از تکرار مغایرت")</p></div></div>
+        <form asp-action="AddRootCauseAction" method="post" class="qa-form-grid">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="actionType" value="@Model.ActionType" />
+            <label class="qa-field-wide">عنوان اقدام *<input name="title" maxlength="300" required /></label>
+            <label class="qa-field-wide">شرح اقدام<textarea name="description" rows="3" maxlength="2000"></textarea></label>
+            <label>تاریخ شروع *<input name="startDateJalali" data-jalali-date required placeholder="۱۴۰۵/۰۱/۰۱" /></label>
+            <label>تاریخ پایان *<input name="endDateJalali" data-jalali-date required placeholder="۱۴۰۵/۰۱/۳۰" /></label>
+            <label class="qa-field-wide">جست‌وجوی مسئول اقدام<input type="search" data-qa-select-search data-target="qa-action-employee" placeholder="نام، نام خانوادگی یا شماره پرسنلی..." /></label>
+            <label class="qa-field-wide">مسئول اقدام *<select id="qa-action-employee" name="assignedEmployeeId" required><option value="">انتخاب کارمند فعال در ساختار</option>@foreach(var e in Model.Employees){<option value="@e.Id">@e.FullName — @e.PersonnelNumber — @e.PositionTitle</option>}</select></label>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">افزودن به جدول اقدامات</button></div>
+        </form>
+    </section>
+    <section class="qa-card">
+        <div class="qa-section-head"><h2>اقدامات @(isReactive?"واکنشی":"اصلاحی") ثبت‌شده</h2><span class="qa-chip">@Model.Actions.Count اقدام</span></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در عنوان، شرح و مسئول اقدام..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
+            <thead><tr><th>عنوان اقدام</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th><th>عملیات</th></tr></thead>
+            <tbody>@foreach(var a in Model.Actions){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@a.AssignedEmployee.FirstName @a.AssignedEmployee.LastName</td><td><form asp-action="DeleteRootCauseAction" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="actionId" value="@a.Id" /><input type="hidden" name="actionType" value="@Model.ActionType" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('اقدام حذف شود؟')">حذف</button></form></td></tr>}</tbody>
+        </table></div><div class="qa-grid-footer"></div>
+        <div class="qa-footer-actions">
+            @if(isReactive){<a class="qa-btn qa-btn-outline" href="/QualityAudits/FiveWhy/@Model.Nonconformity.Id?taskId=@Model.Task.Id">بازگشت به 5Why</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/RootCauseActions/@Model.Nonconformity.Id?taskId=@Model.Task.Id&actionType=Corrective">ادامه به اقدامات اصلاحی</a>}
+            else {<a class="qa-btn qa-btn-outline" href="/QualityAudits/RootCauseActions/@Model.Nonconformity.Id?taskId=@Model.Task.Id&actionType=Reactive">بازگشت به اقدامات واکنشی</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/RootCausePreview/@Model.Nonconformity.Id?taskId=@Model.Task.Id">مشاهده پیش‌نمایش نهایی</a>}
+        </div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

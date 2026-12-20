@@ -1,0 +1,36 @@
+@model List<QualityAuditType>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "انواع ممیزی";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">اطلاعات پایه</span><h1>مدیریت انواع ممیزی</h1><p>افزودن، اصلاح و غیرفعال‌سازی انواع دوره ممیزی</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Dashboard">بازگشت</a></section>
+    @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <h2>ثبت نوع ممیزی جدید</h2>
+        <form asp-action="SaveAuditType" method="post" class="qa-form-grid">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="0" />
+            <label>کد یکتا *<input name="code" maxlength="50" required /></label>
+            <label>عنوان نوع ممیزی *<input name="title" maxlength="150" required /></label>
+            <label>ترتیب نمایش<input name="sortOrder" type="number" value="10" /></label>
+            <div class="qa-actions"><button class="qa-btn qa-btn-primary" type="submit">ذخیره نوع ممیزی</button></div>
+        </form>
+    </section>
+    <section class="qa-card">
+        <div class="qa-section-head"><h2>انواع ممیزی تعریف‌شده</h2><span class="qa-chip">@Model.Count.ToString("N0") مورد</span></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در انواع ممیزی..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
+            <thead><tr><th>کد</th><th>عنوان</th><th>ترتیب</th><th>وضعیت</th><th>ذخیره / عملیات</th></tr></thead>
+            <tbody>
+            @foreach(var x in Model)
+            {
+                <tr><td class="qa-code">@x.Code</td><td colspan="2"><form asp-action="SaveAuditType" method="post" class="qa-inline-edit">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@x.Id" /><input name="code" value="@x.Code" maxlength="50" required /><input name="title" value="@x.Title" maxlength="150" required /><input type="number" name="sortOrder" value="@x.SortOrder" /><button class="qa-btn qa-btn-small qa-btn-primary">ذخیره</button></form></td><td><span class="qa-status">@(x.IsActive?"فعال":"غیرفعال")</span></td><td><form asp-action="DeactivateAuditType" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@x.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('نوع ممیزی غیرفعال شود؟')">غیرفعال‌سازی</button></form></td></tr>
+            }
+            @if(Model.Count==0){<tr><td colspan="5" class="qa-empty">نوع ممیزی ثبت نشده است.</td></tr>}
+            </tbody>
+        </table></div><div class="qa-grid-footer"></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

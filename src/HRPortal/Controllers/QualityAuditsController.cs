@@ -553,6 +553,27 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     }
 
     [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetLeadAuditor(int periodId, int memberId)
+    {
+        var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
+        if (period is null) return NotFound();
+        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        var members = await db.QualityAuditPeriodMembers.Where(x => x.PeriodId == periodId).ToListAsync();
+        if (!members.Any(x => x.Id == memberId))
+        {
+            TempData["Error"] = "عضو انتخاب‌شده در تیم این دوره وجود ندارد.";
+            return RedirectToAction(nameof(PeriodMembers), new { id = periodId });
+        }
+        foreach (var member in members)
+            member.IsLeadAuditor = member.Id == memberId;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("تعیین سرممیز دوره", "QualityAuditPeriod", periodId.ToString(),
+            "عضو تیم " + memberId);
+        TempData["Success"] = "سرممیز دوره تغییر کرد.";
+        return RedirectToAction(nameof(PeriodMembers), new { id = periodId });
+    }
+
+    [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> RemovePeriodMember(int periodId, int memberId)
     {
         var item = await db.QualityAuditPeriodMembers.FirstOrDefaultAsync(x => x.Id == memberId && x.PeriodId == periodId);

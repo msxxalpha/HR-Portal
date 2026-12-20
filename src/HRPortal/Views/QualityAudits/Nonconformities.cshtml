@@ -2,6 +2,7 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "فهرست عدم انطباق‌ها";
+    var currentEmployeeId = int.TryParse(User.FindFirst("EmployeeId")?.Value, out var employeeId) ? employeeId : 0;
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -13,7 +14,7 @@
             <tbody>
             @foreach(var n in Model)
             {
-                <tr><td class="qa-code">@n.NonconformityCode</td><td>@n.Period.Title</td><td>@n.Process.Title</td><td>@n.OrganizationNode.Title</td><td><span class="qa-status">@n.Severity</span></td><td>@n.ResponsibleEmployee.FirstName @n.ResponsibleEmployee.LastName</td><td>@(n.DelegatedToEmployee is null?"—":n.DelegatedToEmployee.FirstName+" "+n.DelegatedToEmployee.LastName)</td><td data-sort="@n.CreatedAtUtc.ToString("yyyyMMddHHmmss")">@PersianDateService.FormatDateTime(PersianDateService.ToTehran(n.CreatedAtUtc))</td><td><span class="qa-status">@QualityAuditNonconformityStatuses.ToPersian(n.Status)</span></td><td><a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/Details/@n.Id">مشاهده</a></td></tr>
+                <tr><td class="qa-code">@n.NonconformityCode</td><td>@n.Period.Title</td><td>@n.Process.Title</td><td>@n.OrganizationNode.Title</td><td><span class="qa-status">@n.Severity</span></td><td>@n.ResponsibleEmployee.FirstName @n.ResponsibleEmployee.LastName</td><td>@(n.DelegatedToEmployee is null?"—":n.DelegatedToEmployee.FirstName+" "+n.DelegatedToEmployee.LastName)</td><td data-sort="@n.CreatedAtUtc.ToString("yyyyMMddHHmmss")">@PersianDateService.FormatDateTime(PersianDateService.ToTehran(n.CreatedAtUtc))</td><td><span class="qa-status">@QualityAuditNonconformityStatuses.ToPersian(n.Status)</span></td><td>@(n.Status==QualityAuditNonconformityStatuses.Draft && n.SubmittedByEmployeeId==currentEmployeeId ? Html.Raw("<a class='qa-btn qa-btn-small qa-btn-primary' href='/QualityAudits/NonconformityDetails/"+n.Id+"'>ادامه ثبت</a>") : Html.Raw("<a class='qa-btn qa-btn-small qa-btn-outline' href='/QualityAudits/Details/"+n.Id+"'>مشاهده</a>"))</td></tr>
             }
             @if(Model.Count==0){<tr><td colspan="10" class="qa-empty">عدم انطباقی برای نمایش وجود ندارد.</td></tr>}
             </tbody>

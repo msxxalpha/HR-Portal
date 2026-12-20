@@ -23,4 +23,5 @@ public class WorkflowInboxRow
     public string? Comment { get; set; }
     public string Action { get; set; } = "";
     public bool CanDelete { get; set; }
+    public string? ActionUrl { get; set; }
 }

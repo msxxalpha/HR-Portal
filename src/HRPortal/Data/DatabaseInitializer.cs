@@ -39,6 +39,8 @@ AND COL_LENGTH(N'dbo.SystemSettings', N'EnableHrDisciplinaryScoreDeduction') IS 
         await EngineeringDocumentSchemaInitializer.InitializeAsync(db);
         await ProductWarrantySchemaInitializer.InitializeAsync(db);
         await ProductWarrantySeedData.SeedAsync(db);
+        await QualityAuditSchemaInitializer.InitializeAsync(db);
+        await QualityAuditSeedData.SeedAsync(db);
         await SeedLegacyOrganizationPositionsAsync(db);
         await HRPortal.Services.EmployeePositionAssignmentHistoryService.BackfillMissingRevisionsAsync(db);
 

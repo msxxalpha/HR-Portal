@@ -19,13 +19,13 @@
     </section>
     <section class="qa-card">
         <div class="qa-section-head"><h2>اعضای تیم ممیزی</h2><a class="qa-link" href="/QualityAudits/PeriodMembers/@Model.Id">اصلاح اعضا</a></div>
-        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>نام ممیز</th><th>نوع عضویت</th><th>نقش</th></tr></thead><tbody>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در اعضای تیم..." /><select class="qa-page-size"><option>10</option><option selected>25</option></select></div><div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>نام ممیز</th><th>نوع عضویت</th><th>نقش</th></tr></thead><tbody>
         @foreach(var m in Model.Members.OrderByDescending(x=>x.IsLeadAuditor)){<tr><td>@m.DisplayName</td><td>@(m.Employee is null?"خارج از ساختار":"کارمند سازمان")</td><td>@(m.IsLeadAuditor?"سرممیز":"ممیز")</td></tr>}
         </tbody></table></div>
     </section>
     <section class="qa-card">
         <div class="qa-section-head"><h2>تخصیص فرایندها و زمان‌بندی</h2><a class="qa-link" href="/QualityAudits/ProcessAssignments/@Model.Id">اصلاح تخصیص‌ها</a></div>
-        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>فرایند</th><th>نوع / سطح</th><th>شروع ممیزی</th><th>پایان ممیزی</th><th>ممیزان</th></tr></thead><tbody>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در فرایندها و ممیزان..." /><select class="qa-page-size"><option>10</option><option selected>25</option></select></div><div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>فرایند</th><th>نوع / سطح</th><th>شروع ممیزی</th><th>پایان ممیزی</th><th>ممیزان</th></tr></thead><tbody>
         @foreach(var a in Model.ProcessAssignments.OrderBy(x=>x.Process.Level).ThenBy(x=>x.Process.Title))
         {
             <tr><td>@a.Process.Title</td><td>@a.Process.ProcessType / @a.Process.Level</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@string.Join("، ",a.Auditors.Select(x=>x.PeriodMember.DisplayName))</td></tr>

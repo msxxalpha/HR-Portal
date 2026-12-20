@@ -1,0 +1,22 @@
+@model QualityAuditCreateVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "ثبت عدم انطباق";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد ثبت عدم انطباق · مرحله ۱ از ۳</span><h1>انتخاب دوره، فرایند و واحد ممیزی‌شونده</h1><p>فقط دوره‌های فعال و فرایندهایی که به شما تخصیص یافته‌اند قابل انتخاب هستند.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Nonconformities">فهرست عدم انطباق‌ها</a></section>
+    <div class="qa-stepper"><span class="active">۱. محدوده ممیزی</span><i></i><span>۲. شرح عدم انطباق</span><i></i><span>۳. پیش‌نمایش و ثبت</span></div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card qa-wizard-card">
+        <form asp-action="SaveNonconformityStage1" method="post" class="qa-form-grid">
+            @Html.AntiForgeryToken()
+            <label>دوره ممیزی فعال *<select id="qa-period" name="periodId" required><option value="">انتخاب دوره ممیزی</option>@foreach(var p in Model.Periods){<option value="@p.Id">@p.Title — @p.AuditType.Title — @PersianDateService.Format(p.StartDate)</option>}</select></label>
+            <label>فرایند ممیزی‌شده *<select id="qa-process" name="processId" required disabled><option value="">ابتدا دوره ممیزی را انتخاب کنید</option>@foreach(var a in Model.AvailableAssignments){<option value="@a.ProcessId" data-period-id="@a.PeriodId">@a.Process.Title — سطح @a.Process.Level (تخصیص: @PersianDateService.Format(a.StartDate) تا @PersianDateService.Format(a.EndDate))</option>}</select></label>
+            <label class="qa-field-wide">واحد سازمانی ممیزی‌شونده *<select name="organizationNodeId" required><option value="">انتخاب واحد از نوع مدیریت یا ریاست</option>@foreach(var n in Model.OrganizationUnits){<option value="@n.Id">@n.Title — @n.RankType</option>}</select></label>
+            <div class="qa-alert qa-alert-info qa-field-wide">بازه انتخابی باید در محدوده تاریخ دوره و تاریخ تخصیص ممیزی فرایند قرار داشته باشد. ثبت عدم انطباق برای فرایندهایی که به حساب کاربری شما تخصیص داده نشده‌اند امکان‌پذیر نیست.</div>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary" type="submit">ادامه به شرح عدم انطباق</button></div>
+        </form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

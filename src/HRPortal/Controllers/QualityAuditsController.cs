@@ -23,10 +23,11 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
 
     private int? ActorId => int.TryParse(User.FindFirst("EmployeeId")?.Value, out var id) ? id : null;
     private bool IsAdmin => User.HasClaim("IsAdmin", "1");
+    private static DateTime NowIran() => MonthlyPerformanceService.NowIran();
 
     private async Task<int?> CurrentRevisionIdAsync()
     {
-        var effectiveOn = DateTime.Today;
+        var effectiveOn = NowIran().Date;
         return await db.OrganizationStructureRevisions.AsNoTracking()
             .Where(x => x.IsFinalized && x.EffectiveDate <= effectiveOn)
             .OrderByDescending(x => x.EffectiveDate).ThenByDescending(x => x.FinalizedAt).ThenByDescending(x => x.Id)
@@ -772,7 +773,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> SaveNonconformityStage1(int periodId, int processId, int organizationNodeId)
     {
         if (!ActorId.HasValue) return Forbid();
-        var today = DateTime.Today;
+        var today = NowIran().Date;
         var validAssignment = await db.QualityAuditProcessAssignments.AnyAsync(a =>
             a.PeriodId == periodId && a.ProcessId == processId &&
             a.Period.Status == QualityAuditPeriodStatuses.Active &&

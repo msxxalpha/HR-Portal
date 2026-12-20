@@ -1,0 +1,45 @@
+@model QualityAuditTask
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "پیش‌نمایش تحلیل علل و برنامه اقدام";
+    var nc = Model.Nonconformity;
+    var causes = ViewBag.CauseNodes as List<QualityAuditCauseNode> ?? [];
+    var whys = ViewBag.Whys as List<QualityAuditWhy> ?? [];
+    var actions = ViewBag.Actions as List<QualityAuditAction> ?? [];
+    string Emp(QualityAuditAction a) => a.AssignedEmployee?.FirstName + " " + a.AssignedEmployee?.LastName;
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله ۶ از ۶</span><h1>پیش‌نمایش نهایی تحلیل و اقدامات</h1><p>@nc.NonconformityCode · اطلاعات را بازبینی و در صورت صحت نهایی کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/RootCauseActions/@nc.Id?taskId=@Model.Id&actionType=Corrective">بازگشت برای اصلاح</a></section>
+    <div class="qa-stepper"><span class="done">۱. مرور مغایرت</span><i></i><span class="done">۲. عوامل 6M</span><i></i><span class="done">۳. روش 5Why</span><i></i><span class="done">۴. واکنشی</span><i></i><span class="done">۵. اصلاحی</span><i></i><span class="active">۶. پیش‌نمایش</span></div>
+    <section class="qa-card">
+        <h2>عوامل تحلیل‌شده 6M</h2>
+        <div class="qa-tree-preview">
+        @foreach(var root in causes.Where(x=>x.IsSystemRoot))
+        {
+            <div class="qa-tree-preview-root"><strong>@root.Title</strong>
+                <ul>@foreach(var child in causes.Where(x=>x.ParentId==root.Id)){<li><strong>@child.Title</strong>@if(!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}
+                    <ul>@foreach(var grand in causes.Where(x=>x.ParentId==child.Id)){<li>@grand.Title — @grand.Description</li>}</ul>
+                </li>}</ul>
+            </div>
+        }
+        </div>
+    </section>
+    <section class="qa-card">
+        <h2>پاسخ‌های روش 5Why</h2>
+        <ol class="qa-why-preview">@foreach(var w in whys.OrderBy(x=>x.WhyNumber)){<li><strong>چرا؟ @w.WhyNumber</strong><p>@w.Explanation</p></li>}</ol>
+    </section>
+    <section class="qa-card">
+        <h2>اقدامات واکنشی</h2>
+        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Reactive")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
+    </section>
+    <section class="qa-card">
+        <h2>اقدامات اصلاحی</h2>
+        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Corrective")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
+    </section>
+    <section class="qa-card qa-confirm-card">
+        <div class="qa-alert qa-alert-info">پس از ثبت نهایی، برنامه اقدام در سوابق عدم انطباق نگهداری می‌شود و وظیفه تحلیل علل در کارتابل شما بسته خواهد شد.</div>
+        <form asp-action="SubmitRootCause" method="post" class="qa-footer-actions">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@nc.Id" /><input type="hidden" name="taskId" value="@Model.Id" /><label class="qa-field-wide">توضیحات نهایی (اختیاری)<textarea name="comment" rows="2" maxlength="2000"></textarea></label><a class="qa-btn qa-btn-outline" href="/QualityAudits/RootCauseActions/@nc.Id?taskId=@Model.Id&actionType=Corrective">بازگشت برای اصلاح</a><button class="qa-btn qa-btn-primary" onclick="return confirm('تحلیل علل و برنامه اقدامات نهایی شود؟')">تأیید نهایی برنامه اقدام</button></form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

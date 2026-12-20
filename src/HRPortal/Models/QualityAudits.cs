@@ -216,6 +216,14 @@ public static class QualityAuditPeriodStatuses
     public const string Draft = "Draft";
     public const string Active = "Active";
     public const string Closed = "Closed";
+
+    public static string ToPersian(string status) => status switch
+    {
+        Draft => "پیش‌نویس",
+        Active => "فعال",
+        Closed => "بسته‌شده",
+        _ => status
+    };
 }
 
 public static class QualityAuditNonconformityStatuses
@@ -224,6 +232,15 @@ public static class QualityAuditNonconformityStatuses
     public const string AwaitingReferral = "AwaitingReferral";
     public const string AwaitingRootCause = "AwaitingRootCause";
     public const string PlanSubmitted = "PlanSubmitted";
+
+    public static string ToPersian(string status) => status switch
+    {
+        Draft => "پیش‌نویس",
+        AwaitingReferral => "در انتظار ارجاع به زیرمجموعه",
+        AwaitingRootCause => "در انتظار تحلیل علل و برنامه اقدام",
+        PlanSubmitted => "تحلیل علل و برنامه اقدام ثبت‌شده",
+        _ => status
+    };
 }
 
 public static class QualityAuditTaskTypes

@@ -93,7 +93,7 @@
                     if (!selected) return true;
                     const column = Number.parseInt(filter.dataset.column || "-1", 10);
                     if (column < 0) return true;
-                    return normalizedText(row.cells[column]?.textContent || "").includes(selected);
+                    return normalizedText(cellValue(row.cells[column])).includes(selected);
                 });
             });
 

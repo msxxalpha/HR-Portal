@@ -1,0 +1,25 @@
+@model QualityAuditPeriod
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "تعریف دوره ممیزی";
+    var types = ViewBag.AuditTypes as List<QualityAuditType> ?? [];
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تعریف دوره ممیزی · مرحله ۱ از ۴</span><h1>اطلاعات اصلی دوره ممیزی</h1><p>عنوان دوره، نوع ممیزی و بازه زمانی آن را مشخص کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Periods">بازگشت به فهرست</a></section>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <div class="qa-stepper"><span class="active">۱. اطلاعات دوره</span><i></i><span>۲. اعضای تیم و سرممیز</span><i></i><span>۳. تخصیص فرایند و زمان‌بندی</span><i></i><span>۴. پیش‌نمایش و تأیید</span></div>
+    <section class="qa-card qa-wizard-card">
+        <form asp-action="SavePeriodBasics" method="post" class="qa-form-grid">
+            @Html.AntiForgeryToken()
+            <label class="qa-field-wide">عنوان دوره ممیزی *<input name="title" maxlength="250" required placeholder="مثلاً دوره ممیزی داخلی نیمه دوم سال ۱۴۰۵" /></label>
+            <label>نوع ممیزی *
+                <select name="auditTypeId" required><option value="">انتخاب نوع ممیزی</option>@foreach(var t in types){<option value="@t.Id">@t.Title</option>}</select>
+            </label>
+            <label>تاریخ شروع دوره *<input type="text" name="startDateJalali" data-jalali-date required placeholder="۱۴۰۵/۰۱/۰۱" /></label>
+            <label>تاریخ پایان دوره *<input type="text" name="endDateJalali" data-jalali-date required placeholder="۱۴۰۵/۱۲/۲۹" /></label>
+            <div class="qa-actions qa-field-wide"><button type="submit" class="qa-btn qa-btn-primary">ذخیره و ادامه به انتخاب تیم ممیزی</button></div>
+        </form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

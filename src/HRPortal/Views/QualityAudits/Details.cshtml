@@ -1,0 +1,23 @@
+@model QualityAuditNonconformity
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "جزئیات عدم انطباق";
+    var history = ViewBag.History as List<QualityAuditHistory> ?? [];
+    var causes = ViewBag.CauseNodes as List<QualityAuditCauseNode> ?? [];
+    var whys = ViewBag.Whys as List<QualityAuditWhy> ?? [];
+    var actions = ViewBag.Actions as List<QualityAuditAction> ?? [];
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">سوابق و پیگیری</span><h1>جزئیات عدم انطباق</h1><p class="qa-code">@Model.NonconformityCode · @QualityAuditNonconformityStatuses.ToPersian(Model.Status)</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Nonconformities">بازگشت به فهرست</a></section>
+    <section class="qa-card">
+        <div class="qa-summary-grid"><div><small>دوره ممیزی</small><strong>@Model.Period.Title</strong></div><div><small>فرایند</small><strong>@Model.Process.Title</strong></div><div><small>واحد</small><strong>@Model.OrganizationNode.Title</strong></div><div><small>شدت</small><strong>@Model.Severity</strong></div><div><small>مرجع</small><strong>@(Model.Reference?.Title??Model.RequirementSource)</strong></div><div><small>بند الزام</small><strong>@(Model.Clause?.ClauseCode??Model.ExternalRequirementReference)</strong></div><div><small>مسئول</small><strong>@Model.ResponsibleEmployee.FirstName @Model.ResponsibleEmployee.LastName</strong></div><div><small>ارجاع‌شده به</small><strong>@(Model.DelegatedToEmployee is null?"—":Model.DelegatedToEmployee.FirstName+" "+Model.DelegatedToEmployee.LastName)</strong></div></div>
+        <div class="qa-description-box"><strong>شرح عدم انطباق</strong><p>@Model.Description</p></div>
+        <div class="qa-check-grid"><span class="qa-flag">مغایرت جدید: @(Model.IsNew?"بله":"خیر")</span><span class="qa-flag">مغایرت تکراری: @(Model.IsRepeat?"بله":"خیر")</span><span class="qa-flag">سایر محصولات: @(Model.PotentialOtherProducts?"احتمال دارد":"خیر")</span><span class="qa-flag">سایر فرایندها: @(Model.PotentialOtherProcesses?"احتمال دارد":"خیر")</span></div>
+    </section>
+    <section class="qa-card"><h2>عوامل 6M و گره‌های علت</h2><div class="qa-tree-preview">@foreach(var root in causes.Where(x=>x.IsSystemRoot)){<div class="qa-tree-preview-root"><strong>@root.Title</strong><ul>@foreach(var c in causes.Where(x=>x.ParentId==root.Id)){<li>@c.Title — @c.Description</li>}</ul></div>}</div></section>
+    <section class="qa-card"><h2>روش 5Why</h2><ol class="qa-why-preview">@foreach(var w in whys.OrderBy(x=>x.WhyNumber)){<li><strong>چرا؟ @w.WhyNumber</strong><p>@w.Explanation</p></li>}</ol></section>
+    <section class="qa-card"><h2>برنامه اقدامات</h2><div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>نوع اقدام</th><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th><th>وضعیت</th></tr></thead><tbody>@foreach(var a in actions){<tr><td>@(a.ActionType=="Reactive"?"واکنشی":"اصلاحی")</td><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@a.AssignedEmployee.FirstName @a.AssignedEmployee.LastName</td><td>@a.Status</td></tr>}</tbody></table></div></section>
+    <section class="qa-card"><h2>تاریخچه گردش و اقدامات</h2><div class="qa-timeline">@foreach(var h in history){<article><strong>@h.Action</strong><span>@(h.ActorEmployee is null?"سامانه":h.ActorEmployee.FirstName+" "+h.ActorEmployee.LastName)</span><small>@PersianDateService.FormatDateTime(PersianDateService.ToTehran(h.CreatedAtUtc))</small><p>@h.Comment</p></article>}</div></section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

@@ -181,8 +181,81 @@ public class WorkflowController(
         if (!int.TryParse(User.FindFirst("EmployeeId")?.Value, out var employeeId))
             return View(new List<WorkflowInboxRow>());
 
-        ViewBag.ActionHistory = await workflow.GetMyActionHistoryAsync(employeeId);
-        return View(await workflow.GetInboxAsync(employeeId));
+        var inboxRows = await workflow.GetInboxAsync(employeeId);
+        var qualityTasks = await db.QualityAuditTasks.AsNoTracking()
+            .Where(x => x.AssignedEmployeeId == employeeId)
+            .Include(x => x.Nonconformity).ThenInclude(x => x.SubmittedByEmployee)
+            .Include(x => x.Nonconformity).ThenInclude(x => x.OrganizationNode)
+            .Include(x => x.AssignedEmployee)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ToListAsync();
+
+        foreach (var task in qualityTasks.Where(x => x.Status == "Pending"))
+        {
+            var taskLabel = task.TaskType == QualityAuditTaskTypes.ManagerReferral
+                ? "ارجاع عدم انطباق به زیرمجموعه"
+                : "تحلیل علل و تکمیل برنامه اقدام اصلاحی";
+            var actionUrl = task.TaskType == QualityAuditTaskTypes.ManagerReferral
+                ? Url.Action("Referral", "QualityAudits", new { id = task.Id })!
+                : Url.Action("RootCauseStep1", "QualityAudits", new { id = task.NonconformityId, taskId = task.Id })!;
+            inboxRows.Add(new WorkflowInboxRow
+            {
+                TaskId = task.Id,
+                WorkflowInstanceId = 0,
+                WorkflowStepId = 0,
+                StepSortOrder = 0,
+                IsUpcomingPreview = false,
+                CanAct = true,
+                WorkflowTitle = "مدیریت فرایند ممیزی",
+                EntityType = "QualityAudit",
+                EntityId = task.Nonconformity.NonconformityCode,
+                RequesterName = task.Nonconformity.SubmittedByEmployee.FirstName + " " + task.Nonconformity.SubmittedByEmployee.LastName,
+                RequesterPersonnelNumber = task.Nonconformity.SubmittedByEmployee.PersonnelNumber,
+                StepTitle = taskLabel,
+                PositionTitle = task.Nonconformity.OrganizationNode.Title,
+                CurrentStepTitle = taskLabel,
+                CurrentAssigneeName = task.AssignedEmployee.FirstName + " " + task.AssignedEmployee.LastName,
+                Status = "Pending",
+                CreatedAt = task.CreatedAtUtc,
+                Comment = task.Nonconformity.Description,
+                Action = task.TaskType,
+                ActionUrl = actionUrl
+            });
+        }
+
+        var historyRows = await workflow.GetMyActionHistoryAsync(employeeId);
+        foreach (var task in qualityTasks.Where(x => x.Status == "Completed" && x.CompletedAtUtc.HasValue))
+        {
+            var taskLabel = task.TaskType == QualityAuditTaskTypes.ManagerReferral
+                ? "ارجاع عدم انطباق به زیرمجموعه"
+                : "تکمیل تحلیل علل و برنامه اقدام";
+            historyRows.Add(new WorkflowInboxRow
+            {
+                TaskId = task.Id,
+                WorkflowInstanceId = 0,
+                WorkflowStepId = 0,
+                StepSortOrder = 0,
+                IsUpcomingPreview = false,
+                CanAct = false,
+                WorkflowTitle = "مدیریت فرایند ممیزی",
+                EntityType = "QualityAudit",
+                EntityId = task.Nonconformity.NonconformityCode,
+                RequesterName = task.Nonconformity.SubmittedByEmployee.FirstName + " " + task.Nonconformity.SubmittedByEmployee.LastName,
+                RequesterPersonnelNumber = task.Nonconformity.SubmittedByEmployee.PersonnelNumber,
+                StepTitle = taskLabel,
+                PositionTitle = task.Nonconformity.OrganizationNode.Title,
+                CurrentStepTitle = task.Nonconformity.Status,
+                Status = task.Nonconformity.Status,
+                LatestWorkflowStatus = task.Nonconformity.Status,
+                CreatedAt = task.CompletedAtUtc.Value,
+                Comment = task.Comment,
+                Action = task.TaskType == QualityAuditTaskTypes.ManagerReferral ? "Referral" : "RootCauseAnalysisSubmitted",
+                ActionUrl = Url.Action("Details", "QualityAudits", new { id = task.NonconformityId })
+            });
+        }
+
+        ViewBag.ActionHistory = historyRows.OrderByDescending(x => x.CreatedAt).ToList();
+        return View(inboxRows.OrderByDescending(x => x.CreatedAt).ToList());
     }
 
     [HttpGet]

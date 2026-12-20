@@ -1069,7 +1069,10 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (!IsAdmin && !User.HasClaim("Permission", "QualityAudits.Manage") &&
             !User.HasClaim("Permission", "QualityAudits.Reports") && ActorId.HasValue)
             query = query.Where(x => x.SubmittedByEmployeeId == ActorId.Value ||
-                x.ResponsibleEmployeeId == ActorId.Value || x.DelegatedToEmployeeId == ActorId.Value);
+                x.ResponsibleEmployeeId == ActorId.Value || x.DelegatedToEmployeeId == ActorId.Value ||
+                x.Period.Members.Any(m => m.EmployeeId == ActorId.Value && m.IsLeadAuditor) ||
+                x.Period.ProcessAssignments.Any(a => a.ProcessId == x.ProcessId &&
+                    a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value)));
         return View(await query.OrderByDescending(x => x.CreatedAtUtc).ToListAsync());
     }
 
@@ -1082,7 +1085,10 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var allowed = IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage") ||
             User.HasClaim("Permission", "QualityAudits.Reports") ||
             (actor.HasValue && (nc.SubmittedByEmployeeId == actor || nc.ResponsibleEmployeeId == actor || nc.DelegatedToEmployeeId == actor ||
-              await db.QualityAuditTasks.AnyAsync(x => x.NonconformityId == id && x.AssignedEmployeeId == actor)));
+              await db.QualityAuditTasks.AnyAsync(x => x.NonconformityId == id && x.AssignedEmployeeId == actor) ||
+              await IsLeadAuditorForNonconformityAsync(id, actor.Value) ||
+              await db.QualityAuditProcessAssignments.AnyAsync(a => a.PeriodId == nc.PeriodId &&
+                  a.ProcessId == nc.ProcessId && a.Auditors.Any(m => m.PeriodMember.EmployeeId == actor.Value))));
         if (!allowed) return Forbid();
         ViewBag.BackToListUrl = string.Equals(returnTo, "Reports", StringComparison.OrdinalIgnoreCase)
             ? (Url.Action(nameof(Reports)) ?? "/QualityAudits/Reports")
@@ -1477,7 +1483,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var action = await db.QualityAuditActions.Include(x => x.Nonconformity).FirstOrDefaultAsync(x => x.Id == actionId && x.NonconformityId == id);
         if (action is null) return NotFound();
         if (!await CanReviewActionAsync(actionId, ActorId.Value)) return Forbid();
-        if (action.ExtensionUsed || !PersianDateService.TryParse(newEndDateJalali, out var newEnd) || newEnd.Date <= action.EffectiveEndDate.Date)
+        if (action.ExtensionUsed || action.ReviewStatus != QualityAuditActionReviewStatuses.Pending ||
+            !PersianDateService.TryParse(newEndDateJalali, out var newEnd) || newEnd.Date <= action.EffectiveEndDate.Date)
         {
             TempData["Error"] = "تمدید مهلت فقط یک‌بار و با تاریخی بعد از مهلت جاری امکان‌پذیر است.";
             return RedirectToAction(nameof(Details), new { id });

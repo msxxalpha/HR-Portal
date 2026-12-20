@@ -18,7 +18,7 @@
         @foreach(var root in causes.Where(x=>x.IsSystemRoot))
         {
             <div class="qa-tree-preview-root"><strong>@root.Title</strong>
-                <ul>@foreach(var child in causes.Where(x=>x.RootKey==root.RootKey && x.ParentId.HasValue)){<li style="margin-right:@(Math.Max(0, causes.Count(x=>x.Id==child.ParentId)*0))px"><strong>@child.Title</strong>@if(!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}</li>}</ul>
+                <ul>@foreach(var child in causes.Where(x=>x.RootKey==root.RootKey && x.ParentId.HasValue)){<li ><strong>@child.Title</strong>@if(!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}</li>}</ul>
             </div>
         }
         </div>
@@ -29,11 +29,12 @@
     </section>
     <section class="qa-card">
         <h2>اقدامات واکنشی</h2>
-        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Reactive")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در اقدامات واکنشی..." /><select class="qa-page-size"><option>10</option><option selected>25</option></select></div><div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Reactive")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
     </section>
     <section class="qa-card">
         <h2>اقدامات اصلاحی</h2>
-        <div class="qa-table-wrap"><table class="qa-table"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Corrective")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در اقدامات اصلاحی..." /><select class="qa-page-size"><option>10</option><option selected>25</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>عنوان</th><th>شرح</th><th>شروع</th><th>پایان</th><th>مسئول</th></tr></thead><tbody>@foreach(var a in actions.Where(x=>x.ActionType=="Corrective")){<tr><td>@a.Title</td><td>@a.Description</td><td>@PersianDateService.Format(a.StartDate)</td><td>@PersianDateService.Format(a.EndDate)</td><td>@Emp(a)</td></tr>}</tbody></table></div>
     </section>
     <section class="qa-card qa-confirm-card">
         <div class="qa-alert qa-alert-info">پس از ثبت نهایی، برنامه اقدام در سوابق عدم انطباق نگهداری می‌شود و وظیفه تحلیل علل در کارتابل شما بسته خواهد شد.</div>

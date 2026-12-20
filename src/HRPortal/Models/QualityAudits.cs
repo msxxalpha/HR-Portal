@@ -34,7 +34,7 @@ public class QualityAuditPeriod
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     [MaxLength(30)] public string Status { get; set; } = QualityAuditPeriodStatuses.Draft;
-    public int CreatedByEmployeeId { get; set; }
+    public int? CreatedByEmployeeId { get; set; }
     [MaxLength(200)] public string CreatedByName { get; set; } = "";
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? ActivatedAtUtc { get; set; }

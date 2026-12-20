@@ -463,9 +463,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var period = await db.QualityAuditPeriods.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
         ViewBag.AuditTypes = await db.QualityAuditTypes.AsNoTracking()
-            .Where(x => x.IsActive).OrderBy(x => x.SortOrder).ToListAsync();
+            .Where(x => x.IsActive || x.Id == period.AuditTypeId).OrderBy(x => x.SortOrder).ToListAsync();
         return View("CreatePeriod", period);
     }
 
@@ -508,7 +508,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         {
             item = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new InvalidOperationException("دوره ممیزی یافت نشد.");
-            if (item.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+            if (item.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
             var hasOutOfRangeAssignment = await db.QualityAuditProcessAssignments.AnyAsync(x =>
                 x.PeriodId == id &&
                 (x.StartDate < startDate.Date || x.EndDate > endDate.Date));
@@ -541,7 +541,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .Include(x => x.AuditType).Include(x => x.Members).ThenInclude(x => x.Employee)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return RedirectToAction(nameof(Periods));
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return RedirectToAction(nameof(Periods));
         return View(new QualityAuditPeriodMembersVm
         {
             Period = period,
@@ -557,7 +557,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
 
         var member = new QualityAuditPeriodMember { PeriodId = periodId, IsLeadAuditor = isLeadAuditor };
         if (employeeId.HasValue)
@@ -605,7 +605,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
         var members = await db.QualityAuditPeriodMembers.Where(x => x.PeriodId == periodId).ToListAsync();
         if (!members.Any(x => x.Id == memberId))
         {
@@ -622,12 +622,52 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     }
 
     [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateExternalPeriodMember(int periodId, int memberId,
+        string? externalFirstName, string? externalLastName, bool isLeadAuditor)
+    {
+        var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
+        if (period is null) return NotFound();
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
+
+        var member = await db.QualityAuditPeriodMembers
+            .FirstOrDefaultAsync(x => x.Id == memberId && x.PeriodId == periodId);
+        if (member is null) return NotFound();
+        if (member.EmployeeId.HasValue) return Forbid();
+
+        var firstName = (externalFirstName ?? "").Trim();
+        var lastName = (externalLastName ?? "").Trim();
+        if (firstName.Length == 0 || lastName.Length == 0)
+        {
+            TempData["Error"] = "نام و نام خانوادگی ممیز خارج از ساختار الزامی است.";
+            return RedirectToAction(nameof(PeriodMembers), new { id = periodId });
+        }
+
+        if (isLeadAuditor)
+        {
+            var members = await db.QualityAuditPeriodMembers.Where(x => x.PeriodId == periodId).ToListAsync();
+            foreach (var current in members) current.IsLeadAuditor = current.Id == memberId;
+        }
+        else
+        {
+            member.IsLeadAuditor = false;
+        }
+
+        member.ExternalFirstName = firstName;
+        member.ExternalLastName = lastName;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("ویرایش اطلاعات ممیز خارج از ساختار", "QualityAuditPeriodMember",
+            memberId.ToString(), firstName + " " + lastName);
+        TempData["Success"] = "اطلاعات ممیز خارج از ساختار ویرایش شد.";
+        return RedirectToAction(nameof(PeriodMembers), new { id = periodId });
+    }
+
+    [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
     public async Task<IActionResult> RemovePeriodMember(int periodId, int memberId)
     {
         var item = await db.QualityAuditPeriodMembers.FirstOrDefaultAsync(x => x.Id == memberId && x.PeriodId == periodId);
         if (item is null) return NotFound();
         var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
-        if (period?.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        if (period is null || (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin)) return Forbid();
         if (await db.QualityAuditProcessAuditors.AnyAsync(x => x.PeriodMemberId == memberId))
         {
             TempData["Error"] = "این عضو در تخصیص فرایند ممیزی استفاده شده است؛ ابتدا تخصیص‌های فرایندی را اصلاح کنید.";
@@ -644,7 +684,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         var period = await db.QualityAuditPeriods.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return RedirectToAction(nameof(Periods));
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return RedirectToAction(nameof(Periods));
         var processes = await db.QualityAuditProcesses.AsNoTracking().Where(x => x.IsActive)
             .OrderBy(x => x.Level).ThenBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync();
         var members = await db.QualityAuditPeriodMembers.AsNoTracking().Include(x => x.Employee)
@@ -673,7 +713,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == periodId);
         if (period is null) return NotFound();
-        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        if (period.Status != QualityAuditPeriodStatuses.Draft && !IsAdmin) return Forbid();
         var processes = await db.QualityAuditProcesses.AsNoTracking().Where(x => x.IsActive).Select(x => x.Id).ToListAsync();
         var members = await db.QualityAuditPeriodMembers.AsNoTracking()
             .Where(x => x.PeriodId == periodId).Select(x => x.Id).ToListAsync();
@@ -790,6 +830,38 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return RedirectToAction(nameof(Periods));
     }
 
+    [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePeriod(int id)
+    {
+        if (!IsAdmin) return Forbid();
+
+        var period = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == id);
+        if (period is null) return NotFound();
+
+        var nonconformityCount = await db.QualityAuditNonconformities.CountAsync(x => x.PeriodId == id);
+        if (nonconformityCount > 0)
+        {
+            TempData["Error"] = $"این دوره دارای {nonconformityCount} سابقه عدم انطباق است؛ برای حفظ سوابق ممیزی و گردش اقدام اصلاحی، حذف کامل آن مجاز نیست. اطلاعات دوره را می‌توانید ویرایش کنید.";
+            return RedirectToAction(nameof(Periods));
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var assignments = await db.QualityAuditProcessAssignments
+            .Include(x => x.Auditors).Where(x => x.PeriodId == id).ToListAsync();
+        db.QualityAuditProcessAuditors.RemoveRange(assignments.SelectMany(x => x.Auditors));
+        db.QualityAuditProcessAssignments.RemoveRange(assignments);
+
+        var members = await db.QualityAuditPeriodMembers.Where(x => x.PeriodId == id).ToListAsync();
+        db.QualityAuditPeriodMembers.RemoveRange(members);
+        db.QualityAuditPeriods.Remove(period);
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        await audit.WriteAsync("حذف کامل دوره ممیزی", "QualityAuditPeriod", id.ToString(), period.Title);
+        TempData["Success"] = "دوره ممیزی و اطلاعات وابسته آن حذف شد.";
+        return RedirectToAction(nameof(Periods));
+    }
+
     // -------------------- Nonconformity wizard --------------------
 
     [HttpGet, Authorize(Policy = "QualityAudits.Audit")]
@@ -799,7 +871,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var periods = await db.QualityAuditPeriods.AsNoTracking()
             .Include(x => x.AuditType).Include(x => x.ProcessAssignments).ThenInclude(x => x.Process)
             .Include(x => x.ProcessAssignments).ThenInclude(x => x.Auditors).ThenInclude(x => x.PeriodMember)
-            .Where(x => x.Status == QualityAuditPeriodStatuses.Active &&
+            .Where(x => x.Status != QualityAuditPeriodStatuses.Draft &&
                 x.Members.Any(m => m.EmployeeId == ActorId.Value))
             .OrderByDescending(x => x.StartDate).ToListAsync();
         var nodes = (await CurrentNodesAsync())
@@ -807,7 +879,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .ToList();
         var availableAssignments = await db.QualityAuditProcessAssignments.AsNoTracking()
             .Include(x => x.Process).Include(x => x.Period)
-            .Where(x => x.Period.Status == QualityAuditPeriodStatuses.Active &&
+            .Where(x => x.Period.Status != QualityAuditPeriodStatuses.Draft &&
                 x.Auditors.Any(a => a.PeriodMember.EmployeeId == ActorId.Value))
             .OrderBy(x => x.Period.StartDate).ThenBy(x => x.Process.Level).ThenBy(x => x.Process.Title)
             .ToListAsync();
@@ -821,12 +893,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> SaveNonconformityStage1(int periodId, int processId, int organizationNodeId)
     {
         if (!ActorId.HasValue) return Forbid();
-        var today = NowIran().Date;
         var validAssignment = await db.QualityAuditProcessAssignments.AnyAsync(a =>
             a.PeriodId == periodId && a.ProcessId == processId &&
-            a.Period.Status == QualityAuditPeriodStatuses.Active &&
-            a.Period.StartDate <= today && a.Period.EndDate >= today &&
-            a.StartDate <= today && a.EndDate >= today &&
+            a.Period.Status != QualityAuditPeriodStatuses.Draft &&
             a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value));
         var node = (await CurrentNodesAsync()).FirstOrDefault(x => x.Id == organizationNodeId &&
             ManagementRanks.Contains(x.RankType?.Trim() ?? "", StringComparer.OrdinalIgnoreCase));
@@ -959,16 +1028,13 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             TempData["Error"] = "مسئول مغایرت دیگر در جایگاه مدیریتی/ریاست فعال نیست؛ مسئول را اصلاح کنید.";
             return RedirectToAction(nameof(NonconformityDetails), new { id });
         }
-        var today = NowIran().Date;
         var assignmentStillActive = await db.QualityAuditProcessAssignments.AnyAsync(a =>
             a.PeriodId == nc.PeriodId && a.ProcessId == nc.ProcessId &&
-            a.Period.Status == QualityAuditPeriodStatuses.Active &&
-            a.Period.StartDate <= today && a.Period.EndDate >= today &&
-            a.StartDate <= today && a.EndDate >= today &&
+            a.Period.Status != QualityAuditPeriodStatuses.Draft &&
             a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value));
         if (!assignmentStillActive)
         {
-            TempData["Error"] = "بازه ممیزی این فرایند به پایان رسیده یا دوره غیرفعال شده است؛ امکان ثبت نهایی عدم انطباق وجود ندارد.";
+            TempData["Error"] = "تخصیص ممیزی برای شما معتبر نیست یا دوره هنوز تأیید نشده است؛ امکان ثبت نهایی عدم انطباق وجود ندارد.";
             return RedirectToAction(nameof(Nonconformities));
         }
         var from = nc.Status;

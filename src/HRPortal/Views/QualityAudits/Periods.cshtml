@@ -2,6 +2,7 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "دوره‌های ممیزی";
+    var isAdmin = User.HasClaim("IsAdmin", "1");
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -16,15 +17,21 @@
             @foreach(var p in Model)
             {
                 <tr><td><strong>@p.Title</strong><div class="qa-muted">@p.CreatedByName</div></td><td>@p.AuditType.Title</td><td>@PersianDateService.Format(p.StartDate)</td><td>@PersianDateService.Format(p.EndDate)</td><td>@p.Members.Count</td><td>@p.ProcessAssignments.Count</td><td><span class="qa-status">@QualityAuditPeriodStatuses.ToPersian(p.Status)</span></td><td class="qa-actions-cell">
+                    <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodPreview/@p.Id">مشاهده</a>
+                    @if(p.Status=="Draft" || isAdmin){
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/EditPeriod/@p.Id">ویرایش اطلاعات</a>
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodMembers/@p.Id">@(p.Status=="Draft" ? "مرحله ۲: تیم" : "ویرایش تیم")</a>
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/ProcessAssignments/@p.Id">@(p.Status=="Draft" ? "مرحله ۳: تخصیص" : "ویرایش تخصیص‌ها")</a>
+                    }
                     @if(p.Status=="Draft"){
-                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodPreview/@p.Id">مشاهده</a>
-                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/EditPeriod/@p.Id">مرحله ۱: اطلاعات</a>
-                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodMembers/@p.Id">مرحله ۲: تیم</a>
-                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/ProcessAssignments/@p.Id">مرحله ۳: تخصیص</a>
                         <a class="qa-btn qa-btn-small qa-btn-primary" href="/QualityAudits/PeriodPreview/@p.Id">پیش‌نمایش و تأیید</a>
-                    } else if(p.Status=="Active"){
-                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodPreview/@p.Id">مشاهده</a><form asp-action="ClosePeriod" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('دوره ممیزی بسته شود؟')">بستن دوره</button></form>
-                    } else { <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodPreview/@p.Id">مشاهده دوره</a> }
+                    }
+                    @if(p.Status=="Active"){
+                        <form asp-action="ClosePeriod" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('دوره ممیزی بسته شود؟')">بستن دوره</button></form>
+                    }
+                    @if(isAdmin){
+                        <form asp-action="DeletePeriod" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('حذف کامل دوره و اطلاعات وابسته آن انجام شود؟ در صورت وجود عدم انطباق، سیستم از حذف برای حفظ سوابق جلوگیری می‌کند.')">حذف دوره</button></form>
+                    }
                 </td></tr>
             }
             @if(Model.Count==0){<tr><td colspan="8" class="qa-empty">هنوز دوره ممیزی ایجاد نشده است.</td></tr>}

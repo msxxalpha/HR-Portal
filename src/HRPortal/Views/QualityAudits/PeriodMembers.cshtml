@@ -2,6 +2,7 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "اعضای تیم ممیزی";
+    var canEditPeriod = Model.Period.Status == QualityAuditPeriodStatuses.Draft || User.HasClaim("IsAdmin", "1");
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -9,6 +10,7 @@
     <div class="qa-stepper"><span class="done">۱. اطلاعات دوره</span><i></i><span class="active">۲. اعضای تیم و سرممیز</span><i></i><span>۳. تخصیص فرایند و زمان‌بندی</span><i></i><span>۴. پیش‌نمایش و تأیید</span></div>
     @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
     @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    @if(canEditPeriod){
     <section class="qa-card">
         <div class="qa-section-head"><div><h2>افزودن ممیز از ساختار سازمانی فعال</h2><p>فقط کارکنان فعال منتسب به جایگاه‌های نسخه جاری ساختار سازمانی نمایش داده می‌شوند.</p></div></div>
         <form asp-action="AddPeriodMember" method="post" class="qa-form-grid">
@@ -30,6 +32,7 @@
             <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-outline">افزودن ممیز خارج از ساختار</button></div>
         </form>
     </section>
+    }
     <section class="qa-card">
         <div class="qa-section-head"><div><h2>اعضای تیم دوره</h2><p>هر دوره دقیقاً یک سرممیز دارد؛ انتخاب سرممیز جدید، انتخاب قبلی را جایگزین می‌کند.</p></div><span class="qa-chip">@Model.Members.Count عضو</span></div>
         <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در اعضای تیم..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option></select></div>
@@ -38,15 +41,26 @@
             <tbody>
             @foreach(var m in Model.Members)
             {
-                <tr><td>@m.DisplayName <small class="qa-muted">@(m.Employee?.PersonnelNumber ?? "ممیز خارج از ساختار")</small></td><td>@(m.Employee is null?"خارج از ساختار سازمانی":"کارمند سازمان")</td><td>@(m.IsLeadAuditor?"سرممیز":"ممیز")</td><td class="qa-actions-cell">
-                    @if(!m.IsLeadAuditor){<form asp-action="SetLeadAuditor" method="post">@Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" /><input type="hidden" name="memberId" value="@m.Id" /><button class="qa-btn qa-btn-small qa-btn-outline">تعیین به‌عنوان سرممیز</button></form>}
-                    <form asp-action="RemovePeriodMember" method="post">@Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" /><input type="hidden" name="memberId" value="@m.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('عضو از تیم حذف شود؟')">حذف</button></form>
+                <tr><td>
+                    @if(canEditPeriod && m.Employee is null){
+                        <form asp-action="UpdateExternalPeriodMember" method="post" class="qa-inline-edit">
+                            @Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" /><input type="hidden" name="memberId" value="@m.Id" />
+                            <input name="externalFirstName" value="@m.ExternalFirstName" maxlength="100" aria-label="نام ممیز" required />
+                            <input name="externalLastName" value="@m.ExternalLastName" maxlength="150" aria-label="نام خانوادگی ممیز" required />
+                            <label class="qa-check"><input type="checkbox" name="isLeadAuditor" value="true" checked="@m.IsLeadAuditor" /> سرممیز</label>
+                            <button class="qa-btn qa-btn-small qa-btn-primary">ذخیره ویرایش</button>
+                        </form>
+                    } else { @m.DisplayName }
+                    <small class="qa-muted">@(m.Employee?.PersonnelNumber ?? "ممیز خارج از ساختار")</small>
+                </td><td>@(m.Employee is null?"خارج از ساختار سازمانی":"کارمند سازمان")</td><td>@(m.IsLeadAuditor?"سرممیز":"ممیز")</td><td class="qa-actions-cell">
+                    @if(canEditPeriod && m.Employee is not null && !m.IsLeadAuditor){<form asp-action="SetLeadAuditor" method="post">@Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" /><input type="hidden" name="memberId" value="@m.Id" /><button class="qa-btn qa-btn-small qa-btn-outline">تعیین به‌عنوان سرممیز</button></form>}
+                    @if(canEditPeriod){<form asp-action="RemovePeriodMember" method="post">@Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" /><input type="hidden" name="memberId" value="@m.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('عضو از تیم حذف شود؟ ابتدا در صورت نیاز تخصیص‌های وابسته را اصلاح کنید.')">حذف</button></form>}
                 </td></tr>
             }
             @if(Model.Members.Count==0){<tr><td colspan="4" class="qa-empty">هنوز عضوی به تیم ممیزی اضافه نشده است.</td></tr>}
             </tbody>
         </table></div><div class="qa-grid-footer"></div>
-        <div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/CreatePeriod">بازگشت به مرحله اول</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/ProcessAssignments/@Model.Period.Id">ادامه به تخصیص فرایندها</a></div>
+        @if(canEditPeriod){<div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/EditPeriod/@Model.Period.Id">ویرایش اطلاعات دوره</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/ProcessAssignments/@Model.Period.Id">ادامه به تخصیص فرایندها</a></div>}
     </section>
 </div>
 <script src="~/js/quality-audits.js" asp-append-version="true"></script>

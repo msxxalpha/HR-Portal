@@ -1,0 +1,60 @@
+@model QualityAuditNonconformityDetailsVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "شرح عدم انطباق و درخواست اقدام اصلاحی";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد ثبت عدم انطباق · مرحله ۲ از ۳</span><h1>شرح مغایرت و الزام مرجع</h1><p>@Model.Nonconformity.Process.Title · @Model.Nonconformity.OrganizationNode.Title · @Model.Nonconformity.Period.Title</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/CreateNonconformity">بازگشت به مرحله اول</a></section>
+    <div class="qa-stepper"><span class="done">۱. محدوده ممیزی</span><i></i><span class="active">۲. شرح عدم انطباق</span><i></i><span>۳. پیش‌نمایش و ثبت</span></div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <div class="qa-summary-grid">
+            <div><small>کد پیش‌نویس</small><strong class="qa-code">@Model.Nonconformity.NonconformityCode</strong></div>
+            <div><small>دوره ممیزی</small><strong>@Model.Nonconformity.Period.Title</strong></div>
+            <div><small>فرایند</small><strong>@Model.Nonconformity.Process.Title</strong></div>
+            <div><small>واحد ممیزی‌شونده</small><strong>@Model.Nonconformity.OrganizationNode.Title</strong></div>
+        </div>
+    </section>
+    <section class="qa-card qa-wizard-card">
+        <form asp-action="SaveNonconformityDetails" method="post" class="qa-form-grid" data-qa-source-toggle>
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" />
+            <label>مرجع استاندارد / الزام
+                <select id="qa-reference" name="referenceId"><option value="">انتخاب مرجع</option>@foreach(var r in Model.References){<option value="@r.Id" selected="@(Model.Nonconformity.ReferenceId==r.Id)">@r.Title</option>}</select>
+            </label>
+            <label>منشأ الزام *
+                <select id="qa-requirement-source" name="requirementSource" required>
+                    <option value="Standard" selected="@(Model.Nonconformity.RequirementSource=="Standard")">استاندارد</option>
+                    <option value="Customer" selected="@(Model.Nonconformity.RequirementSource=="Customer")">مشتری</option>
+                    <option value="Organization" selected="@(Model.Nonconformity.RequirementSource=="Organization")">سازمان</option>
+                </select>
+            </label>
+            <label id="qa-clause-box" class="qa-field-wide">شماره بند / عنصر استاندارد *
+                <select id="qa-clause" name="clauseId" data-clause-api="/QualityAudits/GetClauses" data-selected="@Model.Nonconformity.ClauseId">
+                    <option value="">انتخاب شماره بند استاندارد</option>
+                    @foreach(var c in Model.Clauses){<option value="@c.Id" selected="@(Model.Nonconformity.ClauseId==c.Id)">@c.ClauseCode — @c.Title</option>}
+                </select>
+            </label>
+            <label id="qa-external-reference-box" class="qa-field-wide">شماره فصل، بند و ردیف / مرجع الزام مشتری یا سازمان *
+                <input name="externalRequirementReference" maxlength="100" value="@Model.Nonconformity.ExternalRequirementReference" placeholder="شماره سند، بند قرارداد، فصل دستورالعمل یا مرجع الزام" />
+            </label>
+            <label>نوع مغایرت *
+                <select name="severity" required><option value="Major" selected="@(Model.Nonconformity.Severity=="Major")">Major — اساسی</option><option value="Minor" selected="@(Model.Nonconformity.Severity=="Minor")">Minor — جزئی</option></select>
+            </label>
+            <label class="qa-field-wide">شرح عدم انطباق *<textarea name="description" rows="5" maxlength="4000" required placeholder="شرح عینی مغایرت، شواهد ممیزی و الزام برآورده‌نشده را وارد کنید.">@Model.Nonconformity.Description</textarea></label>
+            <div class="qa-check-grid qa-field-wide">
+                <label class="qa-check"><input type="checkbox" name="isNew" value="true" checked="@Model.Nonconformity.IsNew" /> مغایرت جدید</label>
+                <label class="qa-check"><input type="checkbox" name="isRepeat" value="true" checked="@Model.Nonconformity.IsRepeat" /> مغایرت تکراری</label>
+                <label class="qa-check"><input type="checkbox" name="potentialOtherProducts" value="true" checked="@Model.Nonconformity.PotentialOtherProducts" /> احتمال وقوع در سایر محصولات</label>
+                <label class="qa-check"><input type="checkbox" name="potentialOtherProcesses" value="true" checked="@Model.Nonconformity.PotentialOtherProcesses" /> احتمال وقوع در سایر فرایندها</label>
+            </div>
+            <label class="qa-field-wide">مسئول مغایرت (مدیر یا رئیس) *
+                <input type="search" data-qa-select-search data-target="qa-responsible" placeholder="جست‌وجو با نام، نام خانوادگی یا شماره پرسنلی..." />
+                <select id="qa-responsible" name="responsibleEmployeeId" required><option value="">انتخاب مسئول مغایرت</option>@foreach(var e in Model.ResponsibleEmployees){<option value="@e.Id" selected="@(Model.Nonconformity.ResponsibleEmployeeId==e.Id)">@e.FullName — @e.PositionTitle — @e.PersonnelNumber</option>}</select>
+                <small class="qa-muted">پس از ثبت نهایی، وظیفه ارجاع عدم انطباق به کارتابل این مسئول ارسال می‌شود.</small>
+            </label>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">ذخیره اطلاعات و مشاهده پیش‌نمایش</button></div>
+        </form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

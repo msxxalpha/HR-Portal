@@ -1070,7 +1070,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     }
 
     [HttpGet, Authorize(Policy = "Workflow.Inbox")]
-    public async Task<IActionResult> Details(int id)
+    public async Task<IActionResult> Details(int id, string? returnTo = null)
     {
         var nc = await LoadNonconformityDetailsAsync(id);
         if (nc is null) return NotFound();
@@ -1080,6 +1080,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             (actor.HasValue && (nc.SubmittedByEmployeeId == actor || nc.ResponsibleEmployeeId == actor || nc.DelegatedToEmployeeId == actor ||
               await db.QualityAuditTasks.AnyAsync(x => x.NonconformityId == id && x.AssignedEmployeeId == actor)));
         if (!allowed) return Forbid();
+        ViewBag.BackToListUrl = string.Equals(returnTo, "Reports", StringComparison.OrdinalIgnoreCase)
+            ? (Url.Action(nameof(Reports)) ?? "/QualityAudits/Reports")
+            : (Url.Action(nameof(Nonconformities)) ?? "/QualityAudits/Nonconformities");
         ViewBag.History = await db.QualityAuditHistories.AsNoTracking().Include(x => x.ActorEmployee)
             .Where(x => x.NonconformityId == id).OrderBy(x => x.CreatedAtUtc).ToListAsync();
         ViewBag.CauseNodes = await db.QualityAuditCauseNodes.AsNoTracking()

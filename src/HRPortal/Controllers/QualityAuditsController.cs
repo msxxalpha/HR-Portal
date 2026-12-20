@@ -875,7 +875,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .Include(x => x.AuditType).Include(x => x.ProcessAssignments).ThenInclude(x => x.Process)
             .Include(x => x.ProcessAssignments).ThenInclude(x => x.Auditors).ThenInclude(x => x.PeriodMember)
             .Where(x => x.Status != QualityAuditPeriodStatuses.Draft &&
-                x.Members.Any(m => m.EmployeeId == ActorId.Value))
+                (x.Members.Any(m => m.EmployeeId == ActorId.Value && m.IsLeadAuditor) ||
+                 x.ProcessAssignments.Any(a => a.Auditors.Any(pa => pa.PeriodMember.EmployeeId == ActorId.Value))))
             .OrderByDescending(x => x.StartDate).ToListAsync();
         var nodes = (await CurrentNodesAsync())
             .Where(x => ManagementRanks.Contains(x.RankType?.Trim() ?? "", StringComparer.OrdinalIgnoreCase))
@@ -883,7 +884,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var availableAssignments = await db.QualityAuditProcessAssignments.AsNoTracking()
             .Include(x => x.Process).Include(x => x.Period)
             .Where(x => x.Period.Status != QualityAuditPeriodStatuses.Draft &&
-                x.Auditors.Any(a => a.PeriodMember.EmployeeId == ActorId.Value))
+                (x.Auditors.Any(a => a.PeriodMember.EmployeeId == ActorId.Value) ||
+                 x.Period.Members.Any(m => m.EmployeeId == ActorId.Value && m.IsLeadAuditor)))
             .OrderBy(x => x.Period.StartDate).ThenBy(x => x.Process.Level).ThenBy(x => x.Process.Title)
             .ToListAsync();
         return View(new QualityAuditCreateVm
@@ -899,7 +901,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var validAssignment = await db.QualityAuditProcessAssignments.AnyAsync(a =>
             a.PeriodId == periodId && a.ProcessId == processId &&
             a.Period.Status != QualityAuditPeriodStatuses.Draft &&
-            a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value));
+            a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value) ||
+            a.Period.Members.Any(m => m.EmployeeId == ActorId.Value && m.IsLeadAuditor));
         var node = (await CurrentNodesAsync()).FirstOrDefault(x => x.Id == organizationNodeId &&
             ManagementRanks.Contains(x.RankType?.Trim() ?? "", StringComparer.OrdinalIgnoreCase));
         if (!validAssignment || node is null)
@@ -1034,14 +1037,15 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var assignmentStillActive = await db.QualityAuditProcessAssignments.AnyAsync(a =>
             a.PeriodId == nc.PeriodId && a.ProcessId == nc.ProcessId &&
             a.Period.Status != QualityAuditPeriodStatuses.Draft &&
-            a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value));
+            a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value) ||
+            a.Period.Members.Any(m => m.EmployeeId == ActorId.Value && m.IsLeadAuditor));
         if (!assignmentStillActive)
         {
             TempData["Error"] = "تخصیص ممیزی برای شما معتبر نیست یا دوره هنوز تأیید نشده است؛ امکان ثبت نهایی عدم انطباق وجود ندارد.";
             return RedirectToAction(nameof(Nonconformities));
         }
         var from = nc.Status;
-        nc.Status = QualityAuditNonconformityStatuses.AwaitingReferral;
+        nc.Status = QualityAuditNonconformityStatuses.Open;
         nc.SubmittedAtUtc = DateTime.UtcNow;
         db.QualityAuditTasks.Add(new QualityAuditTask
         {
@@ -1090,7 +1094,14 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         ViewBag.Whys = await db.QualityAuditWhys.AsNoTracking().Where(x => x.NonconformityId == id)
             .OrderBy(x => x.WhyNumber).ToListAsync();
         ViewBag.Actions = await db.QualityAuditActions.AsNoTracking().Include(x => x.AssignedEmployee)
+            .Include(x => x.ReviewedByEmployee)
             .Where(x => x.NonconformityId == id).OrderBy(x => x.ActionType).ThenBy(x => x.StartDate).ToListAsync();
+        ViewBag.CanReviewActions = ActorId.HasValue &&
+            (await IsLeadAuditorForNonconformityAsync(id, ActorId.Value) ||
+             await db.QualityAuditProcessAssignments.AnyAsync(a => a.PeriodId == nc.PeriodId &&
+                 a.ProcessId == nc.ProcessId && a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value)));
+        ViewBag.IsLeadAuditor = ActorId.HasValue && await IsLeadAuditorForNonconformityAsync(id, ActorId.Value);
+        ViewBag.TodayIran = MonthlyPerformanceService.NowIran().Date;
         return View(nc);
     }
 
@@ -1138,7 +1149,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var from = nc.Status;
         nc.DelegatedToEmployeeId = delegatedEmployeeId;
         nc.DelegatedAtUtc = DateTime.UtcNow;
-        nc.Status = QualityAuditNonconformityStatuses.AwaitingRootCause;
+        nc.Status = QualityAuditNonconformityStatuses.Open;
         db.QualityAuditTasks.Add(new QualityAuditTask
         {
             NonconformityId = nc.Id, AssignedEmployeeId = delegatedEmployeeId,
@@ -1403,7 +1414,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var nc = task.Nonconformity;
         var from = nc.Status;
         task.Status = "Completed"; task.CompletedAtUtc = DateTime.UtcNow; task.Comment = (comment ?? "").Trim();
-        nc.Status = QualityAuditNonconformityStatuses.PlanSubmitted;
+        nc.Status = QualityAuditNonconformityStatuses.Open;
         nc.PlanSubmittedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
         await AddHistoryAsync(nc, ActorId, "SubmitRootCauseAndActions", from, nc.Status, comment);
@@ -1414,6 +1425,112 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
 
     [HttpGet, Authorize(Policy = "QualityAudits.Reports")]
     public async Task<IActionResult> Reports()
+    private async Task<bool> IsLeadAuditorAsync(int periodId, int employeeId) =>
+        await db.QualityAuditPeriodMembers.AnyAsync(m => m.PeriodId == periodId && m.EmployeeId == employeeId && m.IsLeadAuditor);
+
+    private async Task<bool> IsLeadAuditorForNonconformityAsync(int id, int employeeId)
+    {
+        var periodId = await db.QualityAuditNonconformities.Where(x => x.Id == id).Select(x => x.PeriodId).FirstOrDefaultAsync();
+        return periodId > 0 && await IsLeadAuditorAsync(periodId, employeeId);
+    }
+
+    private async Task<bool> CanReviewActionAsync(int actionId, int employeeId)
+    {
+        var action = await db.QualityAuditActions.AsNoTracking().Where(a => a.Id == actionId)
+            .Select(a => new { a.Nonconformity.PeriodId, a.Nonconformity.ProcessId }).FirstOrDefaultAsync();
+        if (action is null) return false;
+        if (await IsLeadAuditorAsync(action.PeriodId, employeeId)) return true;
+        return await db.QualityAuditProcessAssignments.AnyAsync(a => a.PeriodId == action.PeriodId &&
+            a.ProcessId == action.ProcessId && a.Auditors.Any(m => m.PeriodMember.EmployeeId == employeeId));
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewAction(int id, int actionId, string decision, string? comment)
+    {
+        if (!ActorId.HasValue || decision is not (QualityAuditActionReviewStatuses.Approved or QualityAuditActionReviewStatuses.Rejected)) return Forbid();
+        var action = await db.QualityAuditActions.Include(x => x.Nonconformity).FirstOrDefaultAsync(x => x.Id == actionId && x.NonconformityId == id);
+        if (action is null) return NotFound();
+        if (!await CanReviewActionAsync(actionId, ActorId.Value)) return Forbid();
+        if (action.Nonconformity.Status is QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview) return Forbid();
+        var previous = action.ReviewStatus;
+        action.ReviewStatus = decision;
+        action.ReviewComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        action.ReviewedByEmployeeId = ActorId.Value;
+        action.ReviewedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        db.QualityAuditHistories.Add(new QualityAuditHistory {
+            NonconformityId = id, ActorEmployeeId = ActorId.Value,
+            Action = decision == QualityAuditActionReviewStatuses.Approved ? "ApproveAction" : "RejectAction",
+            FromStatus = previous, ToStatus = decision, Comment = $"اقدام {action.Title}: {action.ReviewComment}".Trim(),
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("ارزیابی اقدام ممیزی", "QualityAuditAction", actionId.ToString(), decision + " · " + action.Title);
+        TempData["Success"] = "نتیجه ارزیابی اقدام ثبت شد.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> ExtendActionDeadline(int id, int actionId, string? newEndDateJalali, string? comment)
+    {
+        if (!ActorId.HasValue) return Forbid();
+        var action = await db.QualityAuditActions.Include(x => x.Nonconformity).FirstOrDefaultAsync(x => x.Id == actionId && x.NonconformityId == id);
+        if (action is null) return NotFound();
+        if (!await CanReviewActionAsync(actionId, ActorId.Value)) return Forbid();
+        if (action.ExtensionUsed || !PersianDateService.TryParse(newEndDateJalali, out var newEnd) || newEnd.Date <= action.EffectiveEndDate.Date)
+        {
+            TempData["Error"] = "تمدید مهلت فقط یک‌بار و با تاریخی بعد از مهلت جاری امکان‌پذیر است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (action.Nonconformity.Status is QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview) return Forbid();
+        var oldEnd = action.EffectiveEndDate;
+        action.ExtendedEndDate = newEnd.Date; action.ExtensionUsed = true;
+        await db.SaveChangesAsync();
+        db.QualityAuditHistories.Add(new QualityAuditHistory {
+            NonconformityId = id, ActorEmployeeId = ActorId.Value, Action = "ExtendActionDeadline",
+            FromStatus = oldEnd.ToString("yyyy-MM-dd"), ToStatus = newEnd.ToString("yyyy-MM-dd"),
+            Comment = string.IsNullOrWhiteSpace(comment) ? "تمدید یک‌باره مهلت اقدام" : comment.Trim(), CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("تمدید یک‌باره مهلت اقدام", "QualityAuditAction", actionId.ToString(), newEnd.ToString("yyyy-MM-dd"));
+        TempData["Success"] = "مهلت اقدام با موفقیت تمدید شد.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SetNonconformityOutcome(int id, string outcome, string? comment)
+    {
+        if (!ActorId.HasValue || outcome is not ("Closed" or "ManagementReview")) return Forbid();
+        var nc = await db.QualityAuditNonconformities.FirstOrDefaultAsync(x => x.Id == id);
+        if (nc is null) return NotFound();
+        if (!await IsLeadAuditorForNonconformityAsync(id, ActorId.Value)) return Forbid();
+        if (nc.Status is QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview) return Forbid();
+        var actions = await db.QualityAuditActions.Where(x => x.NonconformityId == id).ToListAsync();
+        if (actions.Count == 0 || actions.Any(x => x.ReviewStatus == QualityAuditActionReviewStatuses.Pending))
+        {
+            TempData["Error"] = "تا زمانی که همه اقدامات واکنشی و اصلاحی تعیین تکلیف نشده‌اند، تغییر وضعیت نهایی ممکن نیست.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (outcome == "Closed" && actions.Any(x => x.ReviewStatus != QualityAuditActionReviewStatuses.Approved))
+        {
+            TempData["Error"] = "بستن عدم‌انطباق فقط در صورت تأیید همه اقدامات واکنشی و اصلاحی امکان‌پذیر است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (outcome == "ManagementReview" && actions.All(x => x.ReviewStatus == QualityAuditActionReviewStatuses.Approved))
+        {
+            TempData["Error"] = "ارجاع به بازنگری مدیریت زمانی مجاز است که حداقل یک اقدام تأیید نشده باشد.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        var from = nc.Status;
+        nc.Status = outcome == "Closed" ? QualityAuditNonconformityStatuses.Closed : QualityAuditNonconformityStatuses.ManagementReview;
+        await db.SaveChangesAsync();
+        await AddHistoryAsync(nc, ActorId, outcome == "Closed" ? "CloseNonconformity" : "ReferToManagementReview", from, nc.Status, comment);
+        await audit.WriteAsync("تغییر وضعیت نهایی عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.Status);
+        TempData["Success"] = outcome == "Closed" ? "عدم‌انطباق بسته شد." : "عدم‌انطباق به بازنگری مدیریت ارجاع شد.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+
     {
         var rows = await db.QualityAuditNonconformities.AsNoTracking()
             .Include(x => x.Period).Include(x => x.Process).Include(x => x.Reference)
@@ -1421,6 +1538,16 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
         ViewBag.SeverityCounts = rows.GroupBy(x => x.Severity).ToDictionary(x => x.Key, x => x.Count());
         ViewBag.StatusCounts = rows.GroupBy(x => x.Status).ToDictionary(x => x.Key, x => x.Count());
+        var actionRows = await db.QualityAuditActions.AsNoTracking()
+            .Include(x => x.Nonconformity).ThenInclude(x => x.Period)
+            .Include(x => x.Nonconformity).ThenInclude(x => x.Process)
+            .Include(x => x.AssignedEmployee)
+            .OrderBy(x => x.EndDate).ThenBy(x => x.NonconformityId).ToListAsync();
+        var today = MonthlyPerformanceService.NowIran().Date;
+        ViewBag.ActionRows = actionRows;
+        ViewBag.ActionStatusCounts = actionRows.GroupBy(x => QualityAuditActionReviewStatuses.MonitoringStatus(x, today))
+            .ToDictionary(x => x.Key, x => x.Count());
+        ViewBag.ActionTotal = actionRows.Count;
         return View(rows);
     }
 }

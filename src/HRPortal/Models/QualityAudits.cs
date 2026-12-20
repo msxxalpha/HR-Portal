@@ -192,9 +192,17 @@ public class QualityAuditAction
     public DateTime EndDate { get; set; }
     public int AssignedEmployeeId { get; set; }
     [MaxLength(20)] public string Status { get; set; } = "Planned";
+    [MaxLength(20)] public string ReviewStatus { get; set; } = QualityAuditActionReviewStatuses.Pending;
+    [MaxLength(2000)] public string? ReviewComment { get; set; }
+    public int? ReviewedByEmployeeId { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    public bool ExtensionUsed { get; set; }
+    public DateTime? ExtendedEndDate { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public DateTime EffectiveEndDate => ExtendedEndDate ?? EndDate;
     public QualityAuditNonconformity Nonconformity { get; set; } = null!;
     public Employee AssignedEmployee { get; set; } = null!;
+    public Employee? ReviewedByEmployee { get; set; }
 }
 
 public class QualityAuditHistory
@@ -232,6 +240,9 @@ public static class QualityAuditNonconformityStatuses
     public const string AwaitingReferral = "AwaitingReferral";
     public const string AwaitingRootCause = "AwaitingRootCause";
     public const string PlanSubmitted = "PlanSubmitted";
+    public const string Open = "Open";
+    public const string Closed = "Closed";
+    public const string ManagementReview = "ManagementReview";
 
     public static string ToPersian(string status) => status switch
     {
@@ -239,6 +250,9 @@ public static class QualityAuditNonconformityStatuses
         AwaitingReferral => "در انتظار ارجاع به زیرمجموعه",
         AwaitingRootCause => "در انتظار تحلیل علل و برنامه اقدام",
         PlanSubmitted => "تحلیل علل و برنامه اقدام ثبت‌شده",
+        Open => "باز",
+        Closed => "بسته‌شده",
+        ManagementReview => "ارجاع به بازنگری مدیریت",
         _ => status
     };
 }
@@ -254,6 +268,31 @@ public static class QualityAuditActionTypes
     public const string Reactive = "Reactive";
     public const string Corrective = "Corrective";
 }
+public static class QualityAuditActionReviewStatuses
+{
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Rejected = "Rejected";
+
+    public static string MonitoringStatus(QualityAuditAction action, DateTime today)
+    {
+        if (action.ReviewStatus == Approved) return Approved;
+        if (action.ReviewStatus == Rejected) return Rejected;
+        if (action.EffectiveEndDate.Date < today.Date) return "Overdue";
+        if (action.ExtensionUsed) return "Extended";
+        return Pending;
+    }
+
+    public static string MonitoringStatusToPersian(string status) => status switch
+    {
+        Approved => "تأییدشده",
+        Rejected => "تأییدنـشده",
+        "Extended" => "تمدید مهلت‌شده",
+        "Overdue" => "سررسیدگذشته؛ بدون کنترل اثربخشی",
+        _ => "در انتظار کنترل اثربخشی"
+    };
+}
+
 
 public class QualityAuditEmployeeOption
 {

@@ -15,5 +15,28 @@
         @foreach(var n in Model){<tr><td class="qa-code">@n.NonconformityCode</td><td>@(n.Period?.Title ?? "—")</td><td>@(n.Process?.Title ?? "—")</td><td>@(n.Reference?.Title ?? "—")</td><td>@n.Severity</td><td>@(n.ResponsibleEmployee is null ? "—" : n.ResponsibleEmployee.FirstName + " " + n.ResponsibleEmployee.LastName)</td><td>@PersianDateService.FormatDateTime(PersianDateService.ToTehran(n.CreatedAtUtc))</td><td>@QualityAuditNonconformityStatuses.ToPersian(n.Status)</td><td><a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/Details/@n.Id?returnTo=Reports">مشاهده</a></td></tr>}
         </tbody></table></div><div class="qa-grid-footer"></div>
     </section>
+    @{
+        var actionRows = ViewBag.ActionRows as List<QualityAuditAction> ?? [];
+        var actionCounts = ViewBag.ActionStatusCounts as Dictionary<string,int> ?? [];
+    }
+    <section class="qa-kpis qa-action-kpis">
+        <article class="qa-kpi"><span>کل اقدامات</span><strong>@(ViewBag.ActionTotal ?? 0)</strong></article>
+        <article class="qa-kpi"><span>تأییدشده</span><strong>@actionCounts.GetValueOrDefault(QualityAuditActionReviewStatuses.Approved)</strong></article>
+        <article class="qa-kpi"><span>تأییدنـشده</span><strong>@actionCounts.GetValueOrDefault(QualityAuditActionReviewStatuses.Rejected)</strong></article>
+        <article class="qa-kpi"><span>تمدید مهلت‌شده</span><strong>@actionCounts.GetValueOrDefault("Extended")</strong></article>
+        <article class="qa-kpi"><span>در انتظار کنترل اثربخشی</span><strong>@actionCounts.GetValueOrDefault(QualityAuditActionReviewStatuses.Pending)</strong></article>
+        <article class="qa-kpi"><span>سررسیدگذشته بدون کنترل</span><strong>@actionCounts.GetValueOrDefault("Overdue")</strong></article>
+    </section>
+    <section class="qa-card"><div class="qa-section-head"><div><h2>داشبورد و گزارش اقدامات واکنشی و اصلاحی</h2><p>وضعیت ارزیابی هر اقدام نسبت به مهلت جاری و تاریخ امروز</p></div></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو بر اساس کد، دوره، فرایند، اقدام یا مسئول..."/>
+            <select data-qa-filter data-column="0"><option value="">همه انواع اقدام</option><option>واکنشی</option><option>اصلاحی</option></select>
+            <select data-qa-filter data-column="6"><option value="">همه وضعیت‌ها</option><option>تأییدشده</option><option>تأییدنـشده</option><option>تمدید مهلت‌شده</option><option>در انتظار کنترل اثربخشی</option><option>سررسیدگذشته؛ بدون کنترل اثربخشی</option></select>
+            <select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>نوع اقدام</th><th>کد عدم انطباق</th><th>دوره</th><th>فرایند</th><th>عنوان اقدام</th><th>مسئول</th><th>وضعیت نسبت به مهلت</th><th>مهلت جاری</th><th>تمدید</th><th>جزئیات</th></tr></thead><tbody>
+        @foreach(var a in actionRows){var key=QualityAuditActionReviewStatuses.MonitoringStatus(a,MonthlyPerformanceService.NowIran().Date);
+            <tr><td>@(a.ActionType=="Reactive"?"واکنشی":"اصلاحی")</td><td class="qa-code">@a.Nonconformity.NonconformityCode</td><td>@a.Nonconformity.Period.Title</td><td>@a.Nonconformity.Process.Title</td><td>@a.Title</td><td>@a.AssignedEmployee.FirstName @a.AssignedEmployee.LastName</td><td>@QualityAuditActionReviewStatuses.MonitoringStatusToPersian(key)</td><td>@PersianDateService.Format(a.EffectiveEndDate)</td><td>@(a.ExtensionUsed?"بله":"خیر")</td><td><a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/Details/@a.NonconformityId?returnTo=Reports">مشاهده</a></td></tr>}
+        @if(actionRows.Count==0){<tr><td colspan="10" class="qa-empty">اقدامی برای گزارش وجود ندارد.</td></tr>}
+        </tbody></table></div><div class="qa-grid-footer"></div>
+    </section>
 </div>
 <script src="~/js/quality-audits.js" asp-append-version="true"></script>

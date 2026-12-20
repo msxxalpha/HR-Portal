@@ -133,3 +133,13 @@
 .qa-select-search-input:focus{outline:2px solid rgba(47,113,158,.18);border-color:#5a91b7;background:#fff}
 .qa-select-search-input:disabled{opacity:.55;background:#f1f4f6;cursor:not-allowed}
 .qa-select-searchable select{width:100%;min-width:0}
+
+.qa-review-actions{display:grid;gap:7px;min-width:220px}
+.qa-review-actions form,.qa-outcome-panel form{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qa-review-actions input,.qa-outcome-panel input{min-width:120px;max-width:180px;border:1px solid #d5e0e9;border-radius:7px;padding:7px;font:inherit;font-size:.7rem}
+.qa-extension-form{padding-top:6px;border-top:1px dashed #dce5ec}
+.qa-extension-form input[data-jalali-date]{max-width:145px}
+.qa-outcome-panel{display:grid;gap:9px;margin-top:16px;padding:14px;border:1px solid #dbe5ed;border-radius:11px;background:#f8fbfd}
+.qa-outcome-panel h3{margin:0;color:#294f6c;font-size:.92rem}
+.qa-outcome-panel p,.qa-action-description{display:block;color:#718497;font-size:.7rem;line-height:1.8}
+.qa-action-kpis{margin-top:16px}

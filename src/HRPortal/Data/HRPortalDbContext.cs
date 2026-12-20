@@ -863,9 +863,12 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.StartDate).HasColumnType("date");
             e.Property(x => x.EndDate).HasColumnType("date");
             e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ReviewStatus).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ExtendedEndDate).HasColumnType("date");
             e.HasIndex(x => new { x.NonconformityId, x.ActionType, x.StartDate });
             e.HasOne(x => x.Nonconformity).WithMany(x => x.Actions).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.AssignedEmployee).WithMany().HasForeignKey(x => x.AssignedEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ReviewedByEmployee).WithMany().HasForeignKey(x => x.ReviewedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<QualityAuditHistory>(e =>
         {

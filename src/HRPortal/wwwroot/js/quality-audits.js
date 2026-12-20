@@ -39,9 +39,25 @@
         let sortColumn = -1;
         let ascending = true;
 
+        function cellValue(cell) {
+            if (!cell) return "";
+            if (cell.dataset.sort) return cell.dataset.sort;
+
+            const select = cell.querySelector("select");
+            if (select) return select.selectedOptions[0]?.textContent?.trim() || "";
+
+            const input = cell.querySelector("input, textarea");
+            if (input) return input.value || "";
+
+            return cell.textContent?.trim() || "";
+        }
+
         function rowValue(row, column) {
-            const cell = row.cells[column];
-            return cell?.dataset.sort || cell?.textContent?.trim() || "";
+            return cellValue(row.cells[column]);
+        }
+
+        function rowSearchText(row) {
+            return [...row.cells].map(cellValue).join(" ");
         }
 
         function sortRows() {

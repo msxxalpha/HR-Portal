@@ -461,7 +461,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> SavePeriodBasics(string? title, int auditTypeId,
         string? startDateJalali, string? endDateJalali)
     {
-        if (!ActorId.HasValue || string.IsNullOrWhiteSpace(title) ||
+        if ((!ActorId.HasValue && !IsAdmin) || string.IsNullOrWhiteSpace(title) ||
             !PersianDateService.TryParse(startDateJalali, out var startDate) ||
             !PersianDateService.TryParse(endDateJalali, out var endDate) ||
             endDate.Date < startDate.Date ||
@@ -470,15 +470,20 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             TempData["Error"] = "عنوان، نوع ممیزی و تاریخ‌های شمسی معتبر را وارد کنید؛ تاریخ پایان نباید قبل از شروع باشد.";
             return RedirectToAction(nameof(CreatePeriod));
         }
-        var actor = await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == ActorId.Value);
-        if (actor is null) return Forbid();
+        var actor = ActorId.HasValue
+            ? await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == ActorId.Value)
+            : null;
+        if (actor is null && !IsAdmin) return Forbid();
+        var creatorName = actor is not null
+            ? (actor.FirstName + " " + actor.LastName).Trim()
+            : User.FindFirst("AdminDisplayName")?.Value ?? User.Identity?.Name ?? "مدیر سامانه";
         var item = new QualityAuditPeriod
         {
             Title = title.Trim(), AuditTypeId = auditTypeId,
             StartDate = startDate.Date, EndDate = endDate.Date,
             Status = QualityAuditPeriodStatuses.Draft,
-            CreatedByEmployeeId = actor.Id,
-            CreatedByName = (actor.FirstName + " " + actor.LastName).Trim(),
+            CreatedByEmployeeId = actor?.Id,
+            CreatedByName = creatorName,
             CreatedAtUtc = DateTime.UtcNow
         };
         db.QualityAuditPeriods.Add(item);
@@ -917,7 +922,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             a.PeriodId == nc.PeriodId && a.ProcessId == nc.ProcessId &&
             a.Period.Status == QualityAuditPeriodStatuses.Active &&
             a.Period.StartDate <= today && a.Period.EndDate >= today &&
-            a.StartDate <= today && a.EndDate >= today);
+            a.StartDate <= today && a.EndDate >= today &&
+            a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value));
         if (!assignmentStillActive)
         {
             TempData["Error"] = "بازه ممیزی این فرایند به پایان رسیده یا دوره غیرفعال شده است؛ امکان ثبت نهایی عدم انطباق وجود ندارد.";

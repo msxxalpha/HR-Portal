@@ -18,9 +18,7 @@
         @foreach(var root in causes.Where(x=>x.IsSystemRoot))
         {
             <div class="qa-tree-preview-root"><strong>@root.Title</strong>
-                <ul>@foreach(var child in causes.Where(x=>x.ParentId==root.Id)){<li><strong>@child.Title</strong>@if(!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}
-                    <ul>@foreach(var grand in causes.Where(x=>x.ParentId==child.Id)){<li>@grand.Title — @grand.Description</li>}</ul>
-                </li>}</ul>
+                <ul>@foreach(var child in causes.Where(x=>x.RootKey==root.RootKey && x.ParentId.HasValue)){<li style="margin-right:@(Math.Max(0, causes.Count(x=>x.Id==child.ParentId)*0))px"><strong>@child.Title</strong>@if(!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}</li>}</ul>
             </div>
         }
         </div>

@@ -13,9 +13,9 @@
         <form asp-action="SaveProcess" method="post" class="qa-form-grid">
             @Html.AntiForgeryToken()<input type="hidden" name="id" value="0" />
             <label>عنوان فرایند *<input name="title" maxlength="200" required /></label>
-            <label>نوع فرایند *<select name="processType" required><option value="">انتخاب نوع</option><option>اصلی</option><option>مدیریتی</option><option>پشتیبانی</option><option>عملیاتی</option><option>فرعی</option></select></label>
-            <label>سطح فرایند *<select name="level"><option value="0">سطح صفر</option><option value="1">سطح یک</option><option value="2">سطح دو</option><option value="3">سطح سه</option><option value="4">سطح چهار</option></select></label>
-            <label>فرایند والد<select name="parentProcessId"><option value="">بدون والد / ریشه</option>@foreach(var p in Model.Where(x=>x.IsActive).OrderBy(x=>x.Level).ThenBy(x=>x.Title)){<option value="@p.Id">@("　".PadLeft(p.Level*2,'　'))@p.Title</option>}</select></label>
+            <label>نوع فرایند *<input name="processType" maxlength="100" required placeholder="اصلی، مدیریتی، پشتیبانی و ..." /></label>
+            <label>سطح فرایند *<select name="level">@for(var l=0;l<=4;l++){<option value="@l">سطح @l</option>}</select></label>
+            <label>فرایند والد<select name="parentProcessId"><option value="">بدون والد / ریشه</option>@foreach(var p in Model.Where(x=>x.IsActive).OrderBy(x=>x.Level).ThenBy(x=>x.Title)){<option value="@p.Id">@string.Concat(Enumerable.Repeat("　",p.Level))@p.Title</option>}</select></label>
             <label>ترتیب نمایش<input type="number" name="sortOrder" value="10" /></label>
             <label class="qa-field-wide">توضیحات<textarea name="description" rows="3" maxlength="2000"></textarea></label>
             <div class="qa-actions qa-field-wide"><button type="submit" class="qa-btn qa-btn-primary">ذخیره فرایند</button></div>
@@ -25,24 +25,19 @@
         <div class="qa-section-head"><div><h2>فرایندهای ثبت‌شده</h2><p>برای اصلاح اطلاعات، فیلدهای هر ردیف را ویرایش و ذخیره کنید.</p></div><span class="qa-chip">@Model.Count.ToString("N0") فرایند</span></div>
         <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در عنوان، نوع، سطح و توضیحات..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
         <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
-            <thead><tr><th>عنوان</th><th>نوع</th><th>سطح</th><th>والد</th><th>توضیحات</th><th>وضعیت</th><th>ذخیره تغییرات</th></tr></thead>
+            <thead><tr><th>عنوان</th><th>نوع</th><th>سطح</th><th>والد</th><th>توضیحات</th><th>ترتیب</th><th>وضعیت / عملیات</th></tr></thead>
             <tbody>
             @foreach(var p in Model.OrderBy(x=>x.Level).ThenBy(x=>x.SortOrder).ThenBy(x=>x.Title))
             {
+                var formId = "process-edit-" + p.Id;
                 <tr>
-                    <td colspan="7">
-                        <form asp-action="SaveProcess" method="post" class="qa-inline-edit">
-                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" />
-                            <input name="title" value="@p.Title" maxlength="200" required />
-                            <select name="processType"><option selected value="@p.ProcessType">@p.ProcessType</option><option>اصلی</option><option>مدیریتی</option><option>پشتیبانی</option><option>عملیاتی</option><option>فرعی</option></select>
-                            <select name="level">@for(var l=0;l<=4;l++){<option value="@l" selected="@(p.Level==l)">سطح @l</option>}</select>
-                            <select name="parentProcessId"><option value="">بدون والد</option>@foreach(var parent in Model.Where(x=>x.Id!=p.Id && x.IsActive).OrderBy(x=>x.Level).ThenBy(x=>x.Title)){<option value="@parent.Id" selected="@(p.ParentProcessId==parent.Id)">@parent.Title</option>}</select>
-                            <input name="description" value="@p.Description" maxlength="2000" placeholder="توضیحات" />
-                            <input name="sortOrder" type="number" value="@p.SortOrder" />
-                            <button class="qa-btn qa-btn-small qa-btn-primary" type="submit">ذخیره</button>
-                        </form>
-                        <form asp-action="DeactivateProcess" method="post" class="qa-inline-action">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" type="submit" onclick="return confirm('فرایند غیرفعال شود؟')">غیرفعال‌سازی</button></form>
-                    </td>
+                    <td><form id="@formId" asp-action="SaveProcess" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /></form><input form="@formId" name="title" value="@p.Title" maxlength="200" required /></td>
+                    <td><input form="@formId" name="processType" value="@p.ProcessType" maxlength="100" required /></td>
+                    <td><select form="@formId" name="level">@for(var l=0;l<=4;l++){<option value="@l" selected="@(p.Level==l)">سطح @l</option>}</select></td>
+                    <td><select form="@formId" name="parentProcessId"><option value="">بدون والد</option>@foreach(var parent in Model.Where(x=>x.Id!=p.Id && x.IsActive).OrderBy(x=>x.Level).ThenBy(x=>x.Title)){<option value="@parent.Id" selected="@(p.ParentProcessId==parent.Id)">@parent.Title</option>}</select></td>
+                    <td><input form="@formId" name="description" value="@p.Description" maxlength="2000" /></td>
+                    <td><input form="@formId" name="sortOrder" type="number" value="@p.SortOrder" /></td>
+                    <td><div class="qa-actions-cell"><button form="@formId" type="submit" class="qa-btn qa-btn-small qa-btn-primary">ذخیره</button><form asp-action="DeactivateProcess" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" type="submit" onclick="return confirm('فرایند غیرفعال شود؟')">غیرفعال‌سازی</button></form></div></td>
                 </tr>
             }
             @if(Model.Count==0){<tr><td colspan="7" class="qa-empty">نقشه فرایندی هنوز تعریف نشده است.</td></tr>}

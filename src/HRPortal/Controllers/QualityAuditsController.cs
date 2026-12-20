@@ -588,6 +588,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         }
         db.QualityAuditPeriodMembers.Remove(item);
         await db.SaveChangesAsync();
+        await audit.WriteAsync("حذف عضو از تیم ممیزی", "QualityAuditPeriodMember", memberId.ToString(), "دوره " + periodId);
         return RedirectToAction(nameof(PeriodMembers), new { id = periodId });
     }
 
@@ -876,6 +877,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         nc.PotentialOtherProcesses = potentialOtherProcesses;
         nc.ResponsibleEmployeeId = responsibleEmployeeId;
         await db.SaveChangesAsync();
+        await audit.WriteAsync("ویرایش شرح و مشخصات عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
         return RedirectToAction(nameof(NonconformityPreview), new { id });
     }
 
@@ -1106,13 +1108,15 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             string.IsNullOrWhiteSpace(title))
             return Forbid();
         var siblings = await db.QualityAuditCauseNodes.CountAsync(x => x.NonconformityId == id && x.ParentId == parentId);
-        db.QualityAuditCauseNodes.Add(new QualityAuditCauseNode
+        var causeNode = new QualityAuditCauseNode
         {
             NonconformityId = id, ParentId = parentId, RootKey = parent.RootKey,
             Title = title.Trim(), Description = (description ?? "").Trim(),
             IsSystemRoot = false, SortOrder = (siblings + 1) * 10
-        });
+        };
+        db.QualityAuditCauseNodes.Add(causeNode);
         await db.SaveChangesAsync();
+        await audit.WriteAsync("افزودن عامل درختواره 6M", "QualityAuditCauseNode", causeNode.Id.ToString(), causeNode.Title);
         return RedirectToAction(nameof(CauseTree), new { id, taskId });
     }
 
@@ -1132,6 +1136,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         }
         db.QualityAuditCauseNodes.Remove(node);
         await db.SaveChangesAsync();
+        await audit.WriteAsync("حذف گره از درختواره 6M", "QualityAuditCauseNode", nodeId.ToString(), node.Title);
         return RedirectToAction(nameof(CauseTree), new { id, taskId });
     }
 
@@ -1168,6 +1173,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
                 NonconformityId = id, WhyNumber = i + 1, Explanation = explanations[i].Trim()
             });
         await db.SaveChangesAsync();
+        await audit.WriteAsync("ثبت تحلیل 5Why", "QualityAuditNonconformity", id.ToString(), "پنج علت ریشه‌ای ثبت شد");
         return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType = QualityAuditActionTypes.Reactive });
     }
 
@@ -1207,13 +1213,16 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             TempData["Error"] = "عنوان اقدام، تاریخ‌های شمسی معتبر و مسئول فعال در ساختار سازمانی را بررسی کنید.";
             return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType });
         }
-        db.QualityAuditActions.Add(new QualityAuditAction
+        var action = new QualityAuditAction
         {
             NonconformityId = id, ActionType = actionType, Title = title.Trim(),
             Description = (description ?? "").Trim(), StartDate = start.Date, EndDate = end.Date,
             AssignedEmployeeId = assignedEmployeeId, Status = "Planned"
-        });
+        };
+        db.QualityAuditActions.Add(action);
         await db.SaveChangesAsync();
+        await audit.WriteAsync("افزودن اقدام " + (actionType == QualityAuditActionTypes.Reactive ? "واکنشی" : "اصلاحی"),
+            "QualityAuditAction", action.Id.ToString(), action.Title);
         return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType });
     }
 
@@ -1228,6 +1237,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (item is null) return NotFound();
         db.QualityAuditActions.Remove(item);
         await db.SaveChangesAsync();
+        await audit.WriteAsync("حذف اقدام " + (actionType == QualityAuditActionTypes.Reactive ? "واکنشی" : "اصلاحی"),
+            "QualityAuditAction", actionId.ToString(), item.Title);
         return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType });
     }
 

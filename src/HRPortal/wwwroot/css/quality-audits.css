@@ -13,6 +13,7 @@
 .qa-btn:hover{transform:translateY(-1px);box-shadow:0 5px 14px rgba(24,56,86,.12)}
 .qa-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
 .qa-btn-primary{background:linear-gradient(135deg,#174b75,#1d6798);color:#fff;border-color:#1b5b87}
+.qa .qa-btn-primary{color:#fff}
 .qa-btn-outline{background:#fff;color:#2a506e;border-color:#cddae5}
 .qa-btn-danger{background:#fff8f7;color:#9a4039;border-color:#e8c9c5}
 .qa-btn-small{font-size:.72rem;padding:6px 9px;border-radius:8px}

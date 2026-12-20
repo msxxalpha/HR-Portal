@@ -180,18 +180,19 @@
                                             <a href="/QualityAudits/Dashboard">داشبورد مدیریت ممیزی</a>
                                         }
                                         @if (Can("QualityAudits.Manage")) {
-                                            <a href="/QualityAudits/ProcessMap">نقشه فرایندی سازمان</a>
-                                            <a href="/QualityAudits/AuditTypes">انواع ممیزی</a>
-                                            <a href="/QualityAudits/References">مراجع استاندارد و بندها</a>
+                                            <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/QualityAudits/ProcessMap") || Context.Request.Path.StartsWithSegments("/QualityAudits/AuditTypes") || Context.Request.Path.StartsWithSegments("/QualityAudits/References") ? "open" : null)">
+                                                <summary>اطلاعات پایه</summary>
+                                                <div class="nav-submenu nav-submenu-nested">
+                                                    <a href="/QualityAudits/ProcessMap">نقشه فرایندی سازمان</a>
+                                                    <a href="/QualityAudits/AuditTypes">انواع ممیزی</a>
+                                                    <a href="/QualityAudits/References">مراجع استاندارد و بندها</a>
+                                                </div>
+                                            </details>
                                             <a href="/QualityAudits/Periods">دوره‌های ممیزی</a>
-                                            <a href="/QualityAudits/CreatePeriod">تعریف دوره ممیزی</a>
                                         }
                                         @if (Can("QualityAudits.Audit")) {
                                             <a href="/QualityAudits/Nonconformities">فهرست عدم انطباق‌ها</a>
                                             <a href="/QualityAudits/CreateNonconformity">ثبت عدم انطباق و درخواست اقدام اصلاحی</a>
-                                        }
-                                        @if (Can("QualityAudits.CorrectiveAction") || Can("Workflow.Inbox")) {
-                                            <a href="/Workflow/Inbox">کارتابل ارجاع و اقدامات اصلاحی</a>
                                         }
                                         @if (Can("QualityAudits.Reports") || Can("QualityAudits.Manage")) {
                                             <a href="/QualityAudits/Reports">گزارش‌های ممیزی و عدم انطباق</a>

@@ -69,6 +69,20 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<WarrantyRegistration> ProductWarrantyRegistrations => Set<WarrantyRegistration>();
     public DbSet<WarrantyScanAttempt> ProductWarrantyScanAttempts => Set<WarrantyScanAttempt>();
     public DbSet<WarrantyInquiryLog> ProductWarrantyInquiryLogs => Set<WarrantyInquiryLog>();
+    public DbSet<QualityAuditProcess> QualityAuditProcesses => Set<QualityAuditProcess>();
+    public DbSet<QualityAuditType> QualityAuditTypes => Set<QualityAuditType>();
+    public DbSet<QualityAuditPeriod> QualityAuditPeriods => Set<QualityAuditPeriod>();
+    public DbSet<QualityAuditPeriodMember> QualityAuditPeriodMembers => Set<QualityAuditPeriodMember>();
+    public DbSet<QualityAuditProcessAssignment> QualityAuditProcessAssignments => Set<QualityAuditProcessAssignment>();
+    public DbSet<QualityAuditProcessAuditor> QualityAuditProcessAuditors => Set<QualityAuditProcessAuditor>();
+    public DbSet<QualityAuditReference> QualityAuditReferences => Set<QualityAuditReference>();
+    public DbSet<QualityAuditClause> QualityAuditClauses => Set<QualityAuditClause>();
+    public DbSet<QualityAuditNonconformity> QualityAuditNonconformities => Set<QualityAuditNonconformity>();
+    public DbSet<QualityAuditTask> QualityAuditTasks => Set<QualityAuditTask>();
+    public DbSet<QualityAuditCauseNode> QualityAuditCauseNodes => Set<QualityAuditCauseNode>();
+    public DbSet<QualityAuditWhy> QualityAuditWhys => Set<QualityAuditWhy>();
+    public DbSet<QualityAuditAction> QualityAuditActions => Set<QualityAuditAction>();
+    public DbSet<QualityAuditHistory> QualityAuditHistories => Set<QualityAuditHistory>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -709,6 +723,162 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.HasIndex(x => x.QrHash).HasDatabaseName("IX_ProductWarrantyInquiryLogs_QrHash");
             e.HasOne(x => x.Registration).WithMany().HasForeignKey(x => x.RegistrationId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Customer).WithMany().HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+        modelBuilder.Entity<QualityAuditProcess>(e =>
+        {
+            e.ToTable("QualityAuditProcesses");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ProcessType).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.HasIndex(x => new { x.Level, x.IsActive, x.SortOrder });
+            e.HasOne(x => x.Parent).WithMany(x => x.Children).HasForeignKey(x => x.ParentProcessId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditType>(e =>
+        {
+            e.ToTable("QualityAuditTypes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(150).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+        modelBuilder.Entity<QualityAuditPeriod>(e =>
+        {
+            e.ToTable("QualityAuditPeriods");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(250).IsRequired();
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            e.Property(x => x.CreatedByName).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => new { x.Status, x.StartDate, x.EndDate });
+            e.HasOne(x => x.AuditType).WithMany().HasForeignKey(x => x.AuditTypeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditPeriodMember>(e =>
+        {
+            e.ToTable("QualityAuditPeriodMembers");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ExternalFirstName).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ExternalLastName).HasMaxLength(150).IsRequired();
+            e.HasIndex(x => new { x.PeriodId, x.EmployeeId });
+            e.HasOne(x => x.Period).WithMany(x => x.Members).HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Employee).WithMany().HasForeignKey(x => x.EmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditProcessAssignment>(e =>
+        {
+            e.ToTable("QualityAuditProcessAssignments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.HasIndex(x => new { x.PeriodId, x.ProcessId }).IsUnique();
+            e.HasOne(x => x.Period).WithMany(x => x.ProcessAssignments).HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Process).WithMany().HasForeignKey(x => x.ProcessId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditProcessAuditor>(e =>
+        {
+            e.ToTable("QualityAuditProcessAuditors");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProcessAssignmentId, x.PeriodMemberId }).IsUnique();
+            e.HasOne(x => x.ProcessAssignment).WithMany(x => x.Auditors).HasForeignKey(x => x.ProcessAssignmentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.PeriodMember).WithMany(x => x.ProcessAssignments).HasForeignKey(x => x.PeriodMemberId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditReference>(e =>
+        {
+            e.ToTable("QualityAuditReferences");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.IsActive, x.SortOrder });
+        });
+        modelBuilder.Entity<QualityAuditClause>(e =>
+        {
+            e.ToTable("QualityAuditClauses");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ClauseCode).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => new { x.ReferenceId, x.ClauseCode }).IsUnique();
+            e.HasOne(x => x.Reference).WithMany(x => x.Clauses).HasForeignKey(x => x.ReferenceId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditNonconformity>(e =>
+        {
+            e.ToTable("QualityAuditNonconformities");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.NonconformityCode).HasMaxLength(40).IsRequired();
+            e.Property(x => x.RequirementSource).HasMaxLength(30).IsRequired();
+            e.Property(x => x.ExternalRequirementReference).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Severity).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(40).IsRequired();
+            e.HasIndex(x => x.NonconformityCode).IsUnique();
+            e.HasIndex(x => new { x.PeriodId, x.Status, x.CreatedAtUtc });
+            e.HasIndex(x => new { x.ResponsibleEmployeeId, x.Status });
+            e.HasOne(x => x.Period).WithMany().HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Process).WithMany().HasForeignKey(x => x.ProcessId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.OrganizationNode).WithMany().HasForeignKey(x => x.OrganizationNodeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Reference).WithMany().HasForeignKey(x => x.ReferenceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Clause).WithMany().HasForeignKey(x => x.ClauseId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ResponsibleEmployee).WithMany().HasForeignKey(x => x.ResponsibleEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.SubmittedByEmployee).WithMany().HasForeignKey(x => x.SubmittedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.DelegatedToEmployee).WithMany().HasForeignKey(x => x.DelegatedToEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditTask>(e =>
+        {
+            e.ToTable("QualityAuditTasks");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TaskType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(1000);
+            e.HasIndex(x => new { x.AssignedEmployeeId, x.Status, x.CreatedAtUtc });
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.Tasks).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AssignedEmployee).WithMany().HasForeignKey(x => x.AssignedEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AssignedByEmployee).WithMany().HasForeignKey(x => x.AssignedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditCauseNode>(e =>
+        {
+            e.ToTable("QualityAuditCauseNodes");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RootKey).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.HasIndex(x => new { x.NonconformityId, x.ParentId, x.SortOrder });
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.CauseNodes).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Parent).WithMany(x => x.Children).HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditWhy>(e =>
+        {
+            e.ToTable("QualityAuditWhys");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Explanation).HasMaxLength(2000).IsRequired();
+            e.HasIndex(x => new { x.NonconformityId, x.WhyNumber }).IsUnique();
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.Whys).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditAction>(e =>
+        {
+            e.ToTable("QualityAuditActions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ActionType).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.StartDate).HasColumnType("date");
+            e.Property(x => x.EndDate).HasColumnType("date");
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.NonconformityId, x.ActionType, x.StartDate });
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.Actions).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.AssignedEmployee).WithMany().HasForeignKey(x => x.AssignedEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditHistory>(e =>
+        {
+            e.ToTable("QualityAuditHistories");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Action).HasMaxLength(50).IsRequired();
+            e.Property(x => x.FromStatus).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ToStatus).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Comment).HasMaxLength(2000);
+            e.HasIndex(x => new { x.NonconformityId, x.CreatedAtUtc });
+            e.HasOne(x => x.Nonconformity).WithMany().HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ActorEmployee).WithMany().HasForeignKey(x => x.ActorEmployeeId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

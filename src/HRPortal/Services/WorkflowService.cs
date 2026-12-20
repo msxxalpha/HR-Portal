@@ -1577,7 +1577,10 @@ public class WorkflowService(HRPortalDbContext db, AuditService audit)
             .ToListAsync();
 
         var acted = actedWorkflowIds.ToHashSet();
-        return workflowIds.Count(id => !acted.Contains(id));
+        var standardInboxCount = workflowIds.Count(id => !acted.Contains(id));
+        var qualityAuditTaskCount = await db.QualityAuditTasks.CountAsync(x =>
+            x.AssignedEmployeeId == employeeId && x.Status == "Pending");
+        return standardInboxCount + qualityAuditTaskCount;
     }
 
     private async Task<Dictionary<int, string>> GetCurrentStepAssigneeNamesAsync(int[] instanceIds)

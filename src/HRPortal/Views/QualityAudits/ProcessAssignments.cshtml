@@ -1,0 +1,40 @@
+@model QualityAuditProcessAssignmentsVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "تخصیص فرایندها به ممیزان";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد دوره ممیزی · مرحله ۳ از ۴</span><h1>تخصیص فرایندها، ممیزان و زمان‌بندی</h1><p>@Model.Period.Title · برای هر فرایند حداقل یک ممیز انتخاب کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Periods">فهرست دوره‌ها</a></section>
+    <div class="qa-stepper"><span class="done">۱. اطلاعات دوره</span><i></i><span class="done">۲. اعضای تیم</span><i></i><span class="active">۳. تخصیص فرایند و زمان‌بندی</span><i></i><span>۴. پیش‌نمایش و تأیید</span></div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    @if(Model.Members.Count==0){<div class="qa-alert qa-alert-warning">ابتدا اعضای تیم و یک سرممیز را در مرحله قبل مشخص کنید.</div>}
+    <form asp-action="SaveProcessAssignments" method="post" class="qa-stack">
+        @Html.AntiForgeryToken()<input type="hidden" name="periodId" value="@Model.Period.Id" />
+        @for(var i=0;i<Model.Assignments.Count;i++)
+        {
+            var a=Model.Assignments[i];
+            var process=Model.Processes.FirstOrDefault(x=>x.Id==a.ProcessId);
+            <section class="qa-card qa-assignment-card">
+                <div class="qa-section-head"><div><h2>@process?.Title</h2><p>@process?.ProcessType · سطح @process?.Level · @process?.Description</p></div><span class="qa-chip">فرایند @(i+1) از @Model.Assignments.Count</span></div>
+                <input type="hidden" name="assignments[@i].ProcessId" value="@a.ProcessId" />
+                <div class="qa-form-grid">
+                    <label>تاریخ شروع ممیزی *<input type="text" name="assignments[@i].StartDateJalali" data-jalali-date required value="@a.StartDateJalali" /></label>
+                    <label>تاریخ پایان ممیزی *<input type="text" name="assignments[@i].EndDateJalali" data-jalali-date required value="@a.EndDateJalali" /></label>
+                </div>
+                <div class="qa-auditor-picker">
+                    <strong>ممیزان این فرایند *</strong><small>می‌توانید یک یا چند عضو تیم را انتخاب کنید.</small>
+                    <div class="qa-checkbox-grid">
+                    @foreach(var m in Model.Members)
+                    {
+                        var name=m.DisplayName;
+                        <label class="qa-check"><input type="checkbox" name="assignments[@i].MemberIds" value="@m.Id" checked="@a.MemberIds.Contains(m.Id)" /> <span>@name @(m.IsLeadAuditor?"(سرممیز)":"")</span></label>
+                    }
+                    </div>
+                </div>
+            </section>
+        }
+        <div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/PeriodMembers/@Model.Period.Id">بازگشت به اعضای تیم</a><button type="submit" class="qa-btn qa-btn-primary">ذخیره تخصیص‌ها و پیش‌نمایش دوره</button></div>
+    </form>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

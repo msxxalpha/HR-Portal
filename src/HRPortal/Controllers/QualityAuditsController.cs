@@ -735,7 +735,16 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var nodes = (await CurrentNodesAsync())
             .Where(x => ManagementRanks.Contains(x.RankType?.Trim() ?? "", StringComparer.OrdinalIgnoreCase))
             .ToList();
-        return View(new QualityAuditCreateVm { Periods = periods, OrganizationUnits = nodes });
+        var availableAssignments = await db.QualityAuditProcessAssignments.AsNoTracking()
+            .Include(x => x.Process).Include(x => x.Period)
+            .Where(x => x.Period.Status == QualityAuditPeriodStatuses.Active &&
+                x.Auditors.Any(a => a.PeriodMember.EmployeeId == ActorId.Value))
+            .OrderBy(x => x.Period.StartDate).ThenBy(x => x.Process.Level).ThenBy(x => x.Process.Title)
+            .ToListAsync();
+        return View(new QualityAuditCreateVm
+        {
+            Periods = periods, OrganizationUnits = nodes, AvailableAssignments = availableAssignments
+        });
     }
 
     [HttpPost, Authorize(Policy = "QualityAudits.Audit"), ValidateAntiForgeryToken]

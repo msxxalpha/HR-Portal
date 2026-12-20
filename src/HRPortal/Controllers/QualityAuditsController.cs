@@ -473,11 +473,14 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> SavePeriodBasics(int id, string? title, int auditTypeId,
         string? startDateJalali, string? endDateJalali)
     {
+        var validAuditType = await db.QualityAuditTypes.AnyAsync(x => x.Id == auditTypeId && x.IsActive);
+        if (!validAuditType && id > 0)
+            validAuditType = await db.QualityAuditPeriods.AnyAsync(x => x.Id == id && x.AuditTypeId == auditTypeId);
+
         if ((!ActorId.HasValue && !IsAdmin) || string.IsNullOrWhiteSpace(title) ||
             !PersianDateService.TryParse(startDateJalali, out var startDate) ||
             !PersianDateService.TryParse(endDateJalali, out var endDate) ||
-            endDate.Date < startDate.Date ||
-            !await db.QualityAuditTypes.AnyAsync(x => x.Id == auditTypeId && x.IsActive))
+            endDate.Date < startDate.Date || !validAuditType)
         {
             TempData["Error"] = "عنوان، نوع ممیزی و تاریخ‌های شمسی معتبر را وارد کنید؛ تاریخ پایان نباید قبل از شروع باشد.";
             if (id == 0) return RedirectToAction(nameof(CreatePeriod));

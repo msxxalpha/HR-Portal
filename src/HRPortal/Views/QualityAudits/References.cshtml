@@ -1,0 +1,49 @@
+@model QualityAuditReferenceAdminVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مراجع استاندارد و بندها";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">اطلاعات پایه</span><h1>مراجع استاندارد و بندهای الزام</h1><p>مدیریت مراجع استاندارد و بانک بندهای قابل انتخاب در فرم عدم انطباق</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Dashboard">بازگشت</a></section>
+    @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <div class="qa-grid-two">
+        <section class="qa-card">
+            <h2>افزودن مرجع استاندارد</h2>
+            <form asp-action="SaveReference" method="post" class="qa-form-grid">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="0" />
+                <label>کد یکتا *<input name="code" maxlength="50" required /></label>
+                <label>عنوان مرجع *<input name="title" maxlength="200" required /></label>
+                <label>ترتیب نمایش<input name="sortOrder" type="number" value="10" /></label>
+                <div class="qa-actions"><button class="qa-btn qa-btn-primary">ذخیره مرجع</button></div>
+            </form>
+            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="10">
+                <thead><tr><th>کد</th><th>مرجع</th><th>بندها</th><th>ذخیره</th></tr></thead>
+                <tbody>
+                @foreach(var r in Model.References)
+                {
+                    <tr><td class="qa-code">@r.Code</td><td colspan="2"><form asp-action="SaveReference" method="post" class="qa-inline-edit">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" /><input name="code" value="@r.Code" maxlength="50" /><input name="title" value="@r.Title" maxlength="200" /><input name="sortOrder" type="number" value="@r.SortOrder" /><button class="qa-btn qa-btn-small qa-btn-primary">ذخیره</button></form><a class="qa-link" href="/QualityAudits/References?referenceId=@r.Id">مشاهده و مدیریت بندها (@Model.Clauses.Count(x=>x.ReferenceId==r.Id))</a></td><td><form asp-action="DeactivateReference" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@r.Id" /><button class="qa-btn qa-btn-small qa-btn-danger">غیرفعال‌سازی</button></form></td></tr>
+                }
+                </tbody>
+            </table></div>
+        </section>
+        <section class="qa-card">
+            <div class="qa-section-head"><div><h2>مدیریت بندهای مرجع</h2><p>مرجع انتخاب‌شده: @Model.References.FirstOrDefault(x=>x.Id==Model.SelectedReferenceId)?.Title</p></div></div>
+            <form asp-action="SaveClause" method="post" class="qa-form-grid">
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="0" />
+                <label>مرجع استاندارد<select name="referenceId" required>@foreach(var r in Model.References.Where(x=>x.IsActive)){<option value="@r.Id" selected="@(Model.SelectedReferenceId==r.Id)">@r.Title</option>}</select></label>
+                <label>شماره بند / فصل *<input name="clauseCode" maxlength="30" required placeholder="مثلاً 8.5.1" /></label>
+                <label class="qa-field-wide">عنوان / شرح بند<input name="title" maxlength="300" /></label>
+                <label>ترتیب نمایش<input name="sortOrder" type="number" value="10" /></label>
+                <div class="qa-actions"><button class="qa-btn qa-btn-primary">ثبت بند</button></div>
+            </form>
+            <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در شماره و عنوان بند..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option></select></div>
+            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
+                <thead><tr><th>مرجع</th><th>شماره بند</th><th>عنوان</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>@foreach(var c in Model.Clauses){<tr><td>@c.Reference.Title</td><td class="qa-code">@c.ClauseCode</td><td>@c.Title</td><td>@(c.IsActive?"فعال":"غیرفعال")</td><td><form asp-action="DeactivateClause" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@c.Id" /><button class="qa-btn qa-btn-small qa-btn-danger">غیرفعال</button></form></td></tr>}</tbody>
+            </table></div><div class="qa-grid-footer"></div>
+        </section>
+    </div>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

@@ -1,0 +1,24 @@
+@model QualityAuditNonconformity
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "تکمیل تحلیل علل عدم انطباق";
+    var taskId = Context.Request.Query["taskId"].ToString();
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله ۱ از ۶</span><h1>مرور عدم انطباق ارجاع‌شده</h1><p>پیش از تحلیل علت، شرح مغایرت و الزام مرجع را مطالعه کنید.</p></div><a class="qa-btn qa-btn-outline" href="/Workflow/Inbox">بازگشت به کارتابل</a></section>
+    <div class="qa-stepper"><span class="active">۱. مرور مغایرت</span><i></i><span>۲. تحلیل عوامل 6M</span><i></i><span>۳. روش 5Why</span><i></i><span>۴. اقدامات واکنشی</span><i></i><span>۵. اقدامات اصلاحی</span><i></i><span>۶. پیش‌نمایش</span></div>
+    <section class="qa-card">
+        <div class="qa-section-head"><h2>مشخصات عدم انطباق</h2><span class="qa-chip qa-code">@Model.NonconformityCode</span></div>
+        <div class="qa-summary-grid">
+            <div><small>دوره</small><strong>@Model.Period.Title</strong></div><div><small>نوع ممیزی</small><strong>@Model.Period.AuditType.Title</strong></div>
+            <div><small>فرایند</small><strong>@Model.Process.Title</strong></div><div><small>واحد ممیزی‌شونده</small><strong>@Model.OrganizationNode.Title</strong></div>
+            <div><small>مرجع</small><strong>@(Model.RequirementSource=="Standard"?Model.Reference?.Title ?? "—":Model.RequirementSource=="Customer"?"مشتری":"سازمان")</strong></div>
+            <div><small>شماره بند</small><strong>@(Model.RequirementSource=="Standard"?Model.Clause?.ClauseCode ?? "—":Model.ExternalRequirementReference)</strong></div>
+            <div><small>شدت</small><strong>@Model.Severity</strong></div><div><small>مسئول مغایرت</small><strong>@Model.ResponsibleEmployee.FirstName @Model.ResponsibleEmployee.LastName</strong></div>
+        </div>
+        <div class="qa-description-box"><strong>شرح عدم انطباق</strong><p>@Model.Description</p></div>
+        <div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/Details/@Model.Id">مشاهده سابقه</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/CauseTree/@Model.Id?taskId=@taskId">شروع تحلیل عوامل 6M</a></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

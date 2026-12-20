@@ -153,7 +153,7 @@
                             <td><strong>@item.WorkflowTitle</strong><div class="muted">@item.EntityType #@item.EntityId</div></td>
                             <td>@item.RequesterName<div class="muted">@item.RequesterPersonnelNumber</div></td>
                             <td>@item.StepTitle<div class="muted">@item.PositionTitle</div></td>
-                            <td>@(item.Action switch { "Approve" => "تأیید", "Reject" => "رد", "Return" => "برگشت", "SkipStep" => "عبور از مرحله جاری", "RouteCorrected" => "اصلاح خودکار مسیر", "SaveDraft" => "ذخیره پیش‌نویس", _ => item.Action })</td>
+                            <td>@(item.Action switch { "Approve" => "تأیید", "Reject" => "رد", "Return" => "برگشت", "SkipStep" => "عبور از مرحله جاری", "RouteCorrected" => "اصلاح خودکار مسیر", "SaveDraft" => "ذخیره پیش‌نویس", "Referral" => "ارجاع به زیرمجموعه", "RootCauseAnalysisSubmitted" => "ثبت تحلیل علل و برنامه اقدام", _ => item.Action })</td>
                             <td><span class="badge workflow-latest-state">@(item.LatestWorkflowStatus switch { "InProgress" => "در حال گردش", "Approved" => "تأیید نهایی", "CompletedBySkip" => "تکمیل با عبور از مرحله", "Rejected" => "رد شده", "Returned" => "برگشت‌خورده", "Cancelled" => "لغوشده", _ => item.LatestWorkflowStatus })</span></td>
                             <td data-sort="@item.CreatedAt.ToString("yyyyMMddHHmmss")">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                             <td>@(string.IsNullOrWhiteSpace(item.Comment) ? "—" : item.Comment)</td>

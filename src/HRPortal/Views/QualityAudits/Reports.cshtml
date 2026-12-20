@@ -1,0 +1,19 @@
+@model List<QualityAuditNonconformity>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "گزارش‌های ممیزی و عدم انطباق";
+    var severity = ViewBag.SeverityCounts as Dictionary<string,int> ?? [];
+    var status = ViewBag.StatusCounts as Dictionary<string,int> ?? [];
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">گزارش‌های سیستم مدیریت کیفیت</span><h1>گزارش‌های ممیزی و عدم انطباق</h1><p>نمای کلی بر اساس شدت، وضعیت رسیدگی، دوره و فرایند</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Dashboard">بازگشت به داشبورد</a></section>
+    <section class="qa-kpis"><article class="qa-kpi"><span>کل عدم انطباق‌ها</span><strong>@Model.Count</strong></article><article class="qa-kpi"><span>Major</span><strong>@severity.GetValueOrDefault("Major")</strong></article><article class="qa-kpi"><span>Minor</span><strong>@severity.GetValueOrDefault("Minor")</strong></article><article class="qa-kpi"><span>برنامه اقدام نهایی‌شده</span><strong>@status.GetValueOrDefault(QualityAuditNonconformityStatuses.PlanSubmitted)</strong></article></section>
+    <section class="qa-card">
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو بر اساس کد، دوره، فرایند، مرجع، مسئول..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25"><thead><tr><th>کد</th><th>دوره</th><th>فرایند</th><th>مرجع</th><th>شدت</th><th>مسئول</th><th>تاریخ ثبت</th><th>وضعیت</th><th>جزئیات</th></tr></thead><tbody>
+        @foreach(var n in Model){<tr><td class="qa-code">@n.NonconformityCode</td><td>@n.Period.Title</td><td>@n.Process.Title</td><td>@n.Reference?.Title</td><td>@n.Severity</td><td>@n.ResponsibleEmployee.FirstName @n.ResponsibleEmployee.LastName</td><td>@PersianDateService.FormatDateTime(PersianDateService.ToTehran(n.CreatedAtUtc))</td><td>@QualityAuditNonconformityStatuses.ToPersian(n.Status)</td><td><a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/Details/@n.Id">مشاهده</a></td></tr>}
+        </tbody></table></div><div class="qa-grid-footer"></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

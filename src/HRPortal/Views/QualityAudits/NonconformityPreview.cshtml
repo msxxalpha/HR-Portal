@@ -1,0 +1,34 @@
+@model QualityAuditNonconformity
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "پیش‌نمایش عدم انطباق";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد ثبت عدم انطباق · مرحله ۳ از ۳</span><h1>پیش‌نمایش و ثبت نهایی عدم انطباق</h1><p>اطلاعات زیر پس از ثبت نهایی برای مسئول مغایرت ارسال می‌شود.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/NonconformityDetails/@Model.Id">بازگشت برای اصلاح</a></section>
+    <div class="qa-stepper"><span class="done">۱. محدوده ممیزی</span><i></i><span class="done">۲. شرح عدم انطباق</span><i></i><span class="active">۳. پیش‌نمایش و ثبت</span></div>
+    <section class="qa-card">
+        <div class="qa-section-head"><h2>مشخصات عدم انطباق</h2><span class="qa-chip qa-code">@Model.NonconformityCode</span></div>
+        <div class="qa-summary-grid">
+            <div><small>دوره ممیزی</small><strong>@Model.Period.Title</strong></div>
+            <div><small>فرایند</small><strong>@Model.Process.Title</strong></div>
+            <div><small>واحد ممیزی‌شونده</small><strong>@Model.OrganizationNode.Title</strong></div>
+            <div><small>نوع مغایرت</small><strong>@(Model.Severity=="Major"?"Major — اساسی":"Minor — جزئی")</strong></div>
+            <div><small>مرجع الزام</small><strong>@(Model.RequirementSource=="Standard"?Model.Reference?.Title ?? "—":Model.RequirementSource=="Customer"?"مشتری":"سازمان")</strong></div>
+            <div><small>شماره بند / مرجع</small><strong>@(Model.RequirementSource=="Standard"?Model.Clause?.ClauseCode ?? "—":Model.ExternalRequirementReference)</strong></div>
+            <div><small>مسئول مغایرت</small><strong>@Model.ResponsibleEmployee.FirstName @Model.ResponsibleEmployee.LastName</strong></div>
+        </div>
+        <div class="qa-description-box"><strong>شرح عدم انطباق</strong><p>@Model.Description</p></div>
+        <div class="qa-check-grid">
+            <span class="qa-flag">مغایرت جدید: @(Model.IsNew?"بله":"خیر")</span>
+            <span class="qa-flag">مغایرت تکراری: @(Model.IsRepeat?"بله":"خیر")</span>
+            <span class="qa-flag">احتمال وقوع در سایر محصولات: @(Model.PotentialOtherProducts?"بله":"خیر")</span>
+            <span class="qa-flag">احتمال وقوع در سایر فرایندها: @(Model.PotentialOtherProcesses?"بله":"خیر")</span>
+        </div>
+    </section>
+    <section class="qa-card qa-confirm-card">
+        <div class="qa-alert qa-alert-info">با ثبت نهایی، عدم انطباق در فهرست ثبت‌شده قرار می‌گیرد و یک وظیفه در کارتابل مسئول مغایرت برای ارجاع به یکی از کارکنان زیرمجموعه او ایجاد می‌شود.</div>
+        <form asp-action="SubmitNonconformity" method="post" class="qa-footer-actions">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Id" /><a class="qa-btn qa-btn-outline" href="/QualityAudits/NonconformityDetails/@Model.Id">اصلاح اطلاعات</a><button type="submit" class="qa-btn qa-btn-primary" onclick="return confirm('عدم انطباق ثبت نهایی و به مسئول آن ارجاع شود؟')">تأیید نهایی و ارسال به کارتابل مسئول</button></form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

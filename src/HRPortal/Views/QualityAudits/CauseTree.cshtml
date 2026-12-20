@@ -1,0 +1,40 @@
+@model QualityAuditRootCauseVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "درختواره تحلیل عوامل 6M";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله ۲ از ۶</span><h1>درختواره عوامل بروز عدم انطباق (6M)</h1><p>@Model.Nonconformity.NonconformityCode · شش عامل اصلی ثابت هستند و می‌توانید برای هر عامل، گره‌های فرعی و جزئی‌تر اضافه کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/RootCauseStep1/@Model.Nonconformity.Id?taskId=@Model.Task.Id">مرحله قبل</a></section>
+    <div class="qa-stepper"><span class="done">۱. مرور مغایرت</span><i></i><span class="active">۲. تحلیل عوامل 6M</span><i></i><span>۳. روش 5Why</span><i></i><span>۴. اقدامات واکنشی</span><i></i><span>۵. اقدامات اصلاحی</span><i></i><span>۶. پیش‌نمایش</span></div>
+    <section class="qa-card">
+        <div class="qa-sixm-grid">
+        @foreach(var root in Model.CauseNodes.Where(x=>x.Depth==0))
+        {
+            <article class="qa-sixm-root">
+                <div class="qa-sixm-head"><strong>@root.Node.Title</strong><span>@root.Node.RootKey</span></div>
+                <div class="qa-sixm-children">
+                    @foreach(var child in Model.CauseNodes.Where(x=>x.Node.ParentId==root.Node.Id))
+                    {
+                        <div class="qa-cause-node" style="margin-right:@(Math.Max(0,child.Depth-1)*18)px">
+                            <div><strong>@child.Node.Title</strong><p>@child.Node.Description</p></div>
+                            <form asp-action="DeleteCauseNode" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="nodeId" value="@child.Node.Id" /><button class="qa-icon-btn" title="حذف گره">×</button></form>
+                        </div>
+                        @foreach(var grand in Model.CauseNodes.Where(x=>x.Node.ParentId==child.Node.Id))
+                        {
+                            <div class="qa-cause-node qa-cause-grand" style="margin-right:26px"><div><strong>@grand.Node.Title</strong><p>@grand.Node.Description</p></div><form asp-action="DeleteCauseNode" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="nodeId" value="@grand.Node.Id" /><button class="qa-icon-btn" title="حذف گره">×</button></form></div>
+                        }
+                    }
+                </div>
+                <form asp-action="AddCauseNode" method="post" class="qa-cause-add">
+                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="parentId" value="@root.Node.Id" />
+                    <input name="title" maxlength="300" required placeholder="عنوان علت فرعی جدید" /><input name="description" maxlength="2000" placeholder="توضیح تکمیلی (اختیاری)" /><button class="qa-btn qa-btn-small qa-btn-outline">افزودن گره</button>
+                </form>
+            </article>
+        }
+        </div>
+        <div class="qa-alert qa-alert-info">گره‌های شش‌گانه اصلی قابل حذف یا تغییر نیستند. برای هر شاخه می‌توانید چند عامل فرعی تعریف کنید؛ در نسخه فعلی، عمق نمایش تا دو سطح زیرمجموعه پشتیبانی می‌شود.</div>
+        <div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/RootCauseStep1/@Model.Nonconformity.Id?taskId=@Model.Task.Id">بازگشت</a><a class="qa-btn qa-btn-primary" href="/QualityAudits/FiveWhy/@Model.Nonconformity.Id?taskId=@Model.Task.Id">ادامه به روش 5Why</a></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

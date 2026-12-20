@@ -44,7 +44,7 @@ BEGIN
         StartDate date NOT NULL,
         EndDate date NOT NULL,
         Status nvarchar(30) NOT NULL CONSTRAINT DF_QualityAuditPeriods_Status DEFAULT N'Draft',
-        CreatedByEmployeeId int NOT NULL,
+        CreatedByEmployeeId int NULL,
         CreatedByName nvarchar(200) NOT NULL CONSTRAINT DF_QualityAuditPeriods_CreatedByName DEFAULT N'',
         CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_QualityAuditPeriods_CreatedAtUtc DEFAULT SYSUTCDATETIME(),
         ActivatedAtUtc datetime2 NULL,
@@ -53,6 +53,14 @@ BEGIN
         CONSTRAINT FK_QualityAuditPeriods_Creator FOREIGN KEY(CreatedByEmployeeId) REFERENCES dbo.Employees(Id)
     );
 END;
+
+IF OBJECT_ID(N'dbo.QualityAuditPeriods', N'U') IS NOT NULL
+AND EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id=OBJECT_ID(N'dbo.QualityAuditPeriods')
+      AND name=N'CreatedByEmployeeId' AND is_nullable=0
+)
+    ALTER TABLE dbo.QualityAuditPeriods ALTER COLUMN CreatedByEmployeeId int NULL;
 
 IF OBJECT_ID(N'dbo.QualityAuditPeriodMembers', N'U') IS NULL
 BEGIN

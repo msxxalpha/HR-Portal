@@ -1,0 +1,26 @@
+@model QualityAuditNonconformity
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "تحلیل علل ریشه‌ای 5Why";
+    var task = ViewBag.Task as QualityAuditTask;
+    var whys = ViewBag.Whys as List<QualityAuditWhy> ?? [];
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله ۳ از ۶</span><h1>تحلیل علت ریشه‌ای با روش 5Why</h1><p>@Model.NonconformityCode · در هر مرحله با پرسش «چرا؟» به علت عمیق‌تر برسید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/CauseTree/@Model.Id?taskId=@task?.Id">بازگشت به 6M</a></section>
+    <div class="qa-stepper"><span class="done">۱. مرور مغایرت</span><i></i><span class="done">۲. تحلیل عوامل 6M</span><i></i><span class="active">۳. روش 5Why</span><i></i><span>۴. اقدامات واکنشی</span><i></i><span>۵. اقدامات اصلاحی</span><i></i><span>۶. پیش‌نمایش</span></div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <form asp-action="SaveFiveWhy" method="post" class="qa-stack">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Id" /><input type="hidden" name="taskId" value="@task?.Id" />
+            @for(var i=1;i<=5;i++)
+            {
+                var old=whys.FirstOrDefault(x=>x.WhyNumber==i)?.Explanation;
+                <label class="qa-why-row"><span class="qa-why-number">چرا؟ @i</span><textarea name="explanations" rows="3" maxlength="2000" required placeholder="پاسخ مرحله @i از روش 5Why را وارد کنید...">@old</textarea></label>
+            }
+            <div class="qa-alert qa-alert-info">پاسخ هر پنج مرحله الزامی است. پاسخ‌ها باید به یک علت ریشه‌ای قابل اقدام منتهی شوند.</div>
+            <div class="qa-footer-actions"><a class="qa-btn qa-btn-outline" href="/QualityAudits/CauseTree/@Model.Id?taskId=@task?.Id">بازگشت به عوامل 6M</a><button class="qa-btn qa-btn-primary">ذخیره 5Why و ادامه به اقدامات واکنشی</button></div>
+        </form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

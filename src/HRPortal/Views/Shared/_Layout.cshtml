@@ -169,6 +169,38 @@
                             </div>
                         </details>
                         }
+                        @if (Can("QualityAudits.View") || Can("QualityAudits.Manage") || Can("QualityAudits.Audit") || Can("QualityAudits.CorrectiveAction") || Can("QualityAudits.Reports")) {
+                        <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/QualityAudits") ? "open" : null)">
+                            <summary>ماژولهای سیستم مدیریت کیفیت</summary>
+                            <div class="nav-submenu nav-submenu-nested">
+                                <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/QualityAudits") ? "open" : null)">
+                                    <summary>مدیریت فرایند ممیزی</summary>
+                                    <div class="nav-submenu nav-submenu-nested">
+                                        @if (Can("QualityAudits.View") || Can("QualityAudits.Reports") || Can("QualityAudits.Manage")) {
+                                            <a href="/QualityAudits/Dashboard">داشبورد مدیریت ممیزی</a>
+                                        }
+                                        @if (Can("QualityAudits.Manage")) {
+                                            <a href="/QualityAudits/ProcessMap">نقشه فرایندی سازمان</a>
+                                            <a href="/QualityAudits/AuditTypes">انواع ممیزی</a>
+                                            <a href="/QualityAudits/References">مراجع استاندارد و بندها</a>
+                                            <a href="/QualityAudits/Periods">دوره‌های ممیزی</a>
+                                            <a href="/QualityAudits/CreatePeriod">تعریف دوره ممیزی</a>
+                                        }
+                                        @if (Can("QualityAudits.Audit")) {
+                                            <a href="/QualityAudits/Nonconformities">فهرست عدم انطباق‌ها</a>
+                                            <a href="/QualityAudits/CreateNonconformity">ثبت عدم انطباق و درخواست اقدام اصلاحی</a>
+                                        }
+                                        @if (Can("QualityAudits.CorrectiveAction") || Can("Workflow.Inbox")) {
+                                            <a href="/Workflow/Inbox">کارتابل ارجاع و اقدامات اصلاحی</a>
+                                        }
+                                        @if (Can("QualityAudits.Reports") || Can("QualityAudits.Manage")) {
+                                            <a href="/QualityAudits/Reports">گزارش‌های ممیزی و عدم انطباق</a>
+                                        }
+                                    </div>
+                                </details>
+                            </div>
+                        </details>
+                        }
                         @if (Can("ProductWarranty.Manage") || Can("ProductWarranty.Register") || Can("ProductWarranty.Inquiry") || Can("ProductWarranty.Reports")) {
                         <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/ProductWarranty") ? "open" : null)">
                             <summary>ماژول‌های حوزه بازرگانی</summary>

@@ -19,6 +19,7 @@
     document.querySelectorAll("[data-qa-grid]").forEach(table => {
         const card = table.closest(".qa-card") || table.parentElement;
         const search = card?.querySelector(".qa-search");
+        const filters = [...(card?.querySelectorAll("[data-qa-filter]") || [])];
         const pageSizeSelect = card?.querySelector(".qa-page-size");
         let footer = card?.querySelector(".qa-grid-footer");
 
@@ -69,9 +70,16 @@
         function render() {
             rows = [...table.querySelectorAll("tbody tr")];
 
-            const filtered = rows.filter(row =>
-                normalizedText(row.textContent).includes(query)
-            );
+            const filtered = rows.filter(row => {
+                if (!normalizedText(row.textContent).includes(query)) return false;
+                return filters.every(filter => {
+                    const selected = normalizedText(filter.value);
+                    if (!selected) return true;
+                    const column = Number.parseInt(filter.dataset.column || "-1", 10);
+                    if (column < 0) return true;
+                    return normalizedText(row.cells[column]?.textContent || "").includes(selected);
+                });
+            });
 
             const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
             page = Math.min(page, totalPages - 1);
@@ -124,6 +132,11 @@
             page = 0;
             render();
         });
+
+        filters.forEach(filter => filter.addEventListener("change", () => {
+            page = 0;
+            render();
+        }));
 
         pageSizeSelect?.addEventListener("change", () => {
             pageSize = Math.max(1, Number.parseInt(pageSizeSelect.value, 10) || 10);

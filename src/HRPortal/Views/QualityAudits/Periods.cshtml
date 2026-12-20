@@ -1,0 +1,33 @@
+@model List<QualityAuditPeriod>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "دوره‌های ممیزی";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head"><div><span class="qa-eyebrow">مدیریت دوره‌ها</span><h1>دوره‌های ممیزی</h1><p>تعریف، پیگیری، فعال‌سازی و بستن دوره‌های ممیزی</p></div><a class="qa-btn qa-btn-primary" href="/QualityAudits/CreatePeriod">تعریف دوره جدید</a></section>
+    @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو بر اساس عنوان، نوع، وضعیت..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option><option>100</option></select></div>
+        <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="25">
+            <thead><tr><th>عنوان دوره</th><th>نوع ممیزی</th><th>شروع</th><th>پایان</th><th>اعضای تیم</th><th>فرایندهای تخصیص‌یافته</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+            <tbody>
+            @foreach(var p in Model)
+            {
+                <tr><td><strong>@p.Title</strong><div class="qa-muted">@p.CreatedByName</div></td><td>@p.AuditType.Title</td><td>@PersianDateService.Format(p.StartDate)</td><td>@PersianDateService.Format(p.EndDate)</td><td>@p.Members.Count</td><td>@p.ProcessAssignments.Count</td><td><span class="qa-status">@QualityAuditPeriodStatuses.ToPersian(p.Status)</span></td><td class="qa-actions-cell">
+                    @if(p.Status=="Draft"){
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodMembers/@p.Id">مرحله ۲: تیم</a>
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/ProcessAssignments/@p.Id">مرحله ۳: تخصیص</a>
+                        <a class="qa-btn qa-btn-small qa-btn-primary" href="/QualityAudits/PeriodPreview/@p.Id">پیش‌نمایش و تأیید</a>
+                    } else if(p.Status=="Active"){
+                        <form asp-action="ClosePeriod" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('دوره ممیزی بسته شود؟')">بستن دوره</button></form>
+                    }
+                </td></tr>
+            }
+            @if(Model.Count==0){<tr><td colspan="8" class="qa-empty">هنوز دوره ممیزی ایجاد نشده است.</td></tr>}
+            </tbody>
+        </table></div><div class="qa-grid-footer"></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

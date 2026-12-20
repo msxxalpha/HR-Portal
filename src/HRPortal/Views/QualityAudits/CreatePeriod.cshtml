@@ -1,7 +1,7 @@
 @model QualityAuditPeriod
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
-    ViewData["Title"] = "تعریف دوره ممیزی";
+    ViewData["Title"] = Model.Id == 0 ? "تعریف دوره ممیزی" : "ویرایش اطلاعات دوره ممیزی";
     var types = ViewBag.AuditTypes as List<QualityAuditType> ?? [];
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
@@ -12,13 +12,14 @@
     <section class="qa-card qa-wizard-card">
         <form asp-action="SavePeriodBasics" method="post" class="qa-form-grid">
             @Html.AntiForgeryToken()
-            <label class="qa-field-wide">عنوان دوره ممیزی *<input name="title" maxlength="250" required placeholder="مثلاً دوره ممیزی داخلی نیمه دوم سال ۱۴۰۵" /></label>
+            <input type="hidden" name="id" value="@Model.Id" />
+            <label class="qa-field-wide">عنوان دوره ممیزی *<input name="title" value="@Model.Title" maxlength="250" required placeholder="مثلاً دوره ممیزی داخلی نیمه دوم سال ۱۴۰۵" /></label>
             <label>نوع ممیزی *
-                <select name="auditTypeId" required><option value="">انتخاب نوع ممیزی</option>@foreach(var t in types){<option value="@t.Id">@t.Title</option>}</select>
+                <select name="auditTypeId" required><option value="">انتخاب نوع ممیزی</option>@foreach(var t in types){<option value="@t.Id" selected="@(Model.AuditTypeId==t.Id)">@t.Title</option>}</select>
             </label>
-            <label>تاریخ شروع دوره *<input type="text" name="startDateJalali" data-jalali-date required placeholder="۱۴۰۵/۰۱/۰۱" /></label>
-            <label>تاریخ پایان دوره *<input type="text" name="endDateJalali" data-jalali-date required placeholder="۱۴۰۵/۱۲/۲۹" /></label>
-            <div class="qa-actions qa-field-wide"><button type="submit" class="qa-btn qa-btn-primary">ذخیره و ادامه به انتخاب تیم ممیزی</button></div>
+            <label>تاریخ شروع دوره *<input type="text" name="startDateJalali" data-jalali-date required value="@(Model.Id==0 ? "" : PersianDateService.Format(Model.StartDate))" placeholder="۱۴۰۵/۰۱/۰۱" /></label>
+            <label>تاریخ پایان دوره *<input type="text" name="endDateJalali" data-jalali-date required value="@(Model.Id==0 ? "" : PersianDateService.Format(Model.EndDate))" placeholder="۱۴۰۵/۱۲/۲۹" /></label>
+            <div class="qa-actions qa-field-wide"><button type="submit" class="qa-btn qa-btn-primary">ذخیره و ذخیره و ادامه به انتخاب تیم ممیزی</button></div>
         </form>
     </section>
 </div>

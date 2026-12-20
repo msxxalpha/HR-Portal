@@ -70,7 +70,7 @@
                             <td>@(string.IsNullOrWhiteSpace(item.CurrentStepTitle) ? "—" : item.CurrentStepTitle)</td>
                             <td>@(string.IsNullOrWhiteSpace(item.CurrentAssigneeName) ? "تعیین نشده" : item.CurrentAssigneeName)</td>
                             <td data-sort="@item.CreatedAt.ToString("yyyyMMddHHmmss")">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
-                            <td><a class="btn btn-main btn-sm" href="/Workflow/Task/@item.TaskId">مشاهده و اقدام</a></td>
+                            <td><a class="btn btn-main btn-sm" href="@(string.IsNullOrWhiteSpace(item.ActionUrl) ? "/Workflow/Task/" + item.TaskId : item.ActionUrl)">مشاهده و اقدام</a></td>
                         </tr>
                     }
                     </tbody>
@@ -157,7 +157,7 @@
                             <td><span class="badge workflow-latest-state">@(item.LatestWorkflowStatus switch { "InProgress" => "در حال گردش", "Approved" => "تأیید نهایی", "CompletedBySkip" => "تکمیل با عبور از مرحله", "Rejected" => "رد شده", "Returned" => "برگشت‌خورده", "Cancelled" => "لغوشده", _ => item.LatestWorkflowStatus })</span></td>
                             <td data-sort="@item.CreatedAt.ToString("yyyyMMddHHmmss")">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                             <td>@(string.IsNullOrWhiteSpace(item.Comment) ? "—" : item.Comment)</td>
-                            <td>@if (item.EntityType == HRPortal.Services.ContractRenewalWorkflowService.WorkflowEntityType && item.TaskId > 0) { <a class="btn btn-outline btn-sm" href="/ContractRenewalTask/Details?id=@item.TaskId">مشاهده فرم و سوابق</a> } else if (item.EntityType == "Suggestion" && item.TaskId > 0) { <a class="btn btn-outline btn-sm" href="/Workflow/Details/@item.WorkflowInstanceId">مشاهده فرم و سوابق</a> } else { <span class="muted">—</span> }</td>
+                            <td>@if (item.EntityType == "QualityAudit" && !string.IsNullOrWhiteSpace(item.ActionUrl)) { <a class="btn btn-outline btn-sm" href="@item.ActionUrl">مشاهده عدم انطباق</a> } else if (item.EntityType == HRPortal.Services.ContractRenewalWorkflowService.WorkflowEntityType && item.TaskId > 0) { <a class="btn btn-outline btn-sm" href="/ContractRenewalTask/Details?id=@item.TaskId">مشاهده فرم و سوابق</a> } else if (item.EntityType == "Suggestion" && item.TaskId > 0) { <a class="btn btn-outline btn-sm" href="/Workflow/Details/@item.WorkflowInstanceId">مشاهده فرم و سوابق</a> } else { <span class="muted">—</span> }</td>
                         </tr>
                     }
                     </tbody>

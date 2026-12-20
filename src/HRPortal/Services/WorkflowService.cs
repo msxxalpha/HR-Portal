@@ -1558,28 +1558,36 @@ public class WorkflowService(HRPortalDbContext db, AuditService audit)
         var inboxRows = await GetInboxAsync(employeeId);
         var workflowIds = inboxRows
             .Select(x => x.WorkflowInstanceId)
+            .Where(id => id != 0)
             .Distinct()
             .ToArray();
-        if (workflowIds.Length == 0)
-            return 0;
 
-        var actedWorkflowIds = await db.WorkflowHistory.AsNoTracking()
-            .Where(x => x.ActorEmployeeId == employeeId &&
-                        x.WorkflowInstanceId != 0 &&
-                        workflowIds.Contains(x.WorkflowInstanceId) &&
-                        x.WorkflowStepId.HasValue &&
-                        x.Action != "Created" &&
-                        x.Action != "Submitted" &&
-                        x.Action != "Submit" &&
-                        x.Action != "SaveDraft")
-            .Select(x => x.WorkflowInstanceId)
-            .Distinct()
-            .ToListAsync();
+        var standardInboxCount = 0;
+        if (workflowIds.Length > 0)
+        {
+            var actedWorkflowIds = await db.WorkflowHistory.AsNoTracking()
+                .Where(x => x.ActorEmployeeId == employeeId &&
+                            x.WorkflowInstanceId != 0 &&
+                            workflowIds.Contains(x.WorkflowInstanceId) &&
+                            x.WorkflowStepId.HasValue &&
+                            x.Action != "Created" &&
+                            x.Action != "Submitted" &&
+                            x.Action != "Submit" &&
+                            x.Action != "SaveDraft")
+                .Select(x => x.WorkflowInstanceId)
+                .Distinct()
+                .ToListAsync();
 
-        var acted = actedWorkflowIds.ToHashSet();
-        var standardInboxCount = workflowIds.Count(id => !acted.Contains(id));
+            var acted = actedWorkflowIds.ToHashSet();
+            standardInboxCount = workflowIds.Count(id => !acted.Contains(id));
+        }
+
+        // Quality-audit tasks are shown in the shared inbox but do not have a
+        // WorkflowInstanceId. Count them independently, even when there are no
+        // standard workflow rows for this employee.
         var qualityAuditTaskCount = await db.QualityAuditTasks.CountAsync(x =>
             x.AssignedEmployeeId == employeeId && x.Status == "Pending");
+
         return standardInboxCount + qualityAuditTaskCount;
     }
 

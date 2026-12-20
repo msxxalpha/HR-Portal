@@ -1060,7 +1060,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> Nonconformities()
     {
         IQueryable<QualityAuditNonconformity> query = db.QualityAuditNonconformities.AsNoTracking()
-            .Include(x => x.Period).Include(x => x.Process)
+            .Include(x => x.Period).Include(x => x.Process).Include(x => x.OrganizationNode)
             .Include(x => x.ResponsibleEmployee).Include(x => x.DelegatedToEmployee);
         if (!IsAdmin && !User.HasClaim("Permission", "QualityAudits.Manage") &&
             !User.HasClaim("Permission", "QualityAudits.Reports") && ActorId.HasValue)

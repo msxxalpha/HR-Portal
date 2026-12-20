@@ -16,6 +16,61 @@
         sensitivity: "base"
     });
 
+    const searchableSelectStates = new WeakMap();
+
+    function refreshSearchableSelect(select) {
+        const state = searchableSelectStates.get(select);
+        if (!state) return;
+
+        const query = normalizedText(state.search.value);
+        state.search.disabled = select.disabled;
+
+        for (const option of select.options) {
+            const hiddenByPeriod = option.dataset.qaPeriodHidden === "true";
+            const matches = !query || !option.value ||
+                option.value === select.value ||
+                normalizedText(option.textContent).includes(query);
+            option.hidden = hiddenByPeriod || !matches;
+        }
+    }
+
+    function enhanceSearchableSelect(select) {
+        if (!select || select.multiple ||
+            select.matches("[data-qa-filter], .qa-page-size, [data-no-search]") ||
+            select.closest(".qa-select-searchable")) return;
+
+        const hasDedicatedSearch = select.id &&
+            [...document.querySelectorAll("[data-qa-select-search]")]
+                .some(search => search.dataset.target === select.id);
+        if (hasDedicatedSearch) return;
+
+        const optionCount = [...select.options].filter(option => option.value).length;
+        if (optionCount < 10) return;
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "qa-select-searchable";
+
+        const search = document.createElement("input");
+        search.type = "search";
+        search.className = "qa-select-search-input";
+        search.placeholder = "جست‌وجو در " + optionCount + " گزینه...";
+        search.autocomplete = "off";
+        search.setAttribute("aria-label", "جست‌وجو و فیلتر گزینه‌های فهرست");
+
+        select.parentNode.insertBefore(wrapper, select);
+        wrapper.append(search, select);
+
+        searchableSelectStates.set(select, { search });
+        search.addEventListener("input", () => refreshSearchableSelect(select));
+        select.addEventListener("change", () => {
+            search.value = "";
+            refreshSearchableSelect(select);
+        });
+        refreshSearchableSelect(select);
+    }
+
+    document.querySelectorAll(".qa select").forEach(enhanceSearchableSelect);
+
     document.querySelectorAll("[data-qa-grid]").forEach(table => {
         const card = table.closest(".qa-card") || table.parentElement;
         const search = card?.querySelector(".qa-search");
@@ -225,8 +280,9 @@
             processSelect.disabled = !periodId;
 
             for (const option of processOptions) {
-                option.hidden = !periodId || option.dataset.periodId !== periodId;
+                option.dataset.qaPeriodHidden = String(!periodId || option.dataset.periodId !== periodId);
             }
+            refreshSearchableSelect(processSelect);
 
             const placeholder = processSelect.options[0];
             if (placeholder) {
@@ -303,10 +359,14 @@
             }
 
             clauseSelect.disabled = false;
+            enhanceSearchableSelect(clauseSelect);
+            refreshSearchableSelect(clauseSelect);
         } catch {
             clauseSelect.innerHTML =
                 '<option value="">دریافت فهرست بندها ناموفق بود؛ صفحه را تازه‌سازی کنید</option>';
             clauseSelect.disabled = false;
+            enhanceSearchableSelect(clauseSelect);
+            refreshSearchableSelect(clauseSelect);
         }
     }
 

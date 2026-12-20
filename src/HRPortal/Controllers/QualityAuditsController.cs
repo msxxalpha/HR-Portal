@@ -177,7 +177,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var actorId = ActorId;
         var periods = await db.QualityAuditPeriods.AsNoTracking()
             .Include(x => x.AuditType).OrderByDescending(x => x.StartDate).Take(8).ToListAsync();
-        var query = db.QualityAuditNonconformities.AsNoTracking()
+        IQueryable<QualityAuditNonconformity> query = db.QualityAuditNonconformities.AsNoTracking()
             .Include(x => x.Period).Include(x => x.Process)
             .Include(x => x.ResponsibleEmployee);
         var canViewAll = IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage") ||
@@ -948,7 +948,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     [HttpGet, Authorize(Policy = "QualityAudits.Audit")]
     public async Task<IActionResult> Nonconformities()
     {
-        var query = db.QualityAuditNonconformities.AsNoTracking()
+        IQueryable<QualityAuditNonconformity> query = db.QualityAuditNonconformities.AsNoTracking()
             .Include(x => x.Period).Include(x => x.Process)
             .Include(x => x.ResponsibleEmployee).Include(x => x.DelegatedToEmployee);
         if (!IsAdmin && !User.HasClaim("Permission", "QualityAudits.Manage") &&

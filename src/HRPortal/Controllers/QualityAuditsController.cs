@@ -480,7 +480,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             !await db.QualityAuditTypes.AnyAsync(x => x.Id == auditTypeId && x.IsActive))
         {
             TempData["Error"] = "عنوان، نوع ممیزی و تاریخ‌های شمسی معتبر را وارد کنید؛ تاریخ پایان نباید قبل از شروع باشد.";
-            return RedirectToAction(id == 0 ? nameof(CreatePeriod) : nameof(EditPeriod), id == 0 ? null : new { id });
+            if (id == 0) return RedirectToAction(nameof(CreatePeriod));
+            return RedirectToAction(nameof(EditPeriod), new { id });
         }
 
         var actor = ActorId.HasValue
@@ -508,6 +509,14 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             item = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new InvalidOperationException("دوره ممیزی یافت نشد.");
             if (item.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+            var hasOutOfRangeAssignment = await db.QualityAuditProcessAssignments.AnyAsync(x =>
+                x.PeriodId == id &&
+                (x.StartDate < startDate.Date || x.EndDate > endDate.Date));
+            if (hasOutOfRangeAssignment)
+            {
+                TempData["Error"] = "بازه جدید دوره با زمان‌بندی فرایندهای تخصیص‌یافته سازگار نیست؛ ابتدا زمان‌بندی فرایندها را اصلاح کنید.";
+                return RedirectToAction(nameof(EditPeriod), new { id });
+            }
         }
 
         item.Title = title.Trim();

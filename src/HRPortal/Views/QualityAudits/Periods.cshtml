@@ -18,6 +18,7 @@
                 <tr><td><strong>@p.Title</strong><div class="qa-muted">@p.CreatedByName</div></td><td>@p.AuditType.Title</td><td>@PersianDateService.Format(p.StartDate)</td><td>@PersianDateService.Format(p.EndDate)</td><td>@p.Members.Count</td><td>@p.ProcessAssignments.Count</td><td><span class="qa-status">@QualityAuditPeriodStatuses.ToPersian(p.Status)</span></td><td class="qa-actions-cell">
                     @if(p.Status=="Draft"){
                         <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodPreview/@p.Id">مشاهده</a>
+                        <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/EditPeriod/@p.Id">مرحله ۱: اطلاعات</a>
                         <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/PeriodMembers/@p.Id">مرحله ۲: تیم</a>
                         <a class="qa-btn qa-btn-small qa-btn-outline" href="/QualityAudits/ProcessAssignments/@p.Id">مرحله ۳: تخصیص</a>
                         <a class="qa-btn qa-btn-small qa-btn-primary" href="/QualityAudits/PeriodPreview/@p.Id">پیش‌نمایش و تأیید</a>

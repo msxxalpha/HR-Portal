@@ -457,8 +457,20 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return View(new QualityAuditPeriod());
     }
 
+    [HttpGet, Authorize(Policy = "QualityAudits.Manage")]
+    public async Task<IActionResult> EditPeriod(int id)
+    {
+        var period = await db.QualityAuditPeriods.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (period is null) return NotFound();
+        if (period.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        ViewBag.AuditTypes = await db.QualityAuditTypes.AsNoTracking()
+            .Where(x => x.IsActive).OrderBy(x => x.SortOrder).ToListAsync();
+        return View("CreatePeriod", period);
+    }
+
     [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> SavePeriodBasics(string? title, int auditTypeId,
+    public async Task<IActionResult> SavePeriodBasics(int id, string? title, int auditTypeId,
         string? startDateJalali, string? endDateJalali)
     {
         if ((!ActorId.HasValue && !IsAdmin) || string.IsNullOrWhiteSpace(title) ||
@@ -468,27 +480,48 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             !await db.QualityAuditTypes.AnyAsync(x => x.Id == auditTypeId && x.IsActive))
         {
             TempData["Error"] = "عنوان، نوع ممیزی و تاریخ‌های شمسی معتبر را وارد کنید؛ تاریخ پایان نباید قبل از شروع باشد.";
-            return RedirectToAction(nameof(CreatePeriod));
+            return RedirectToAction(id == 0 ? nameof(CreatePeriod) : nameof(EditPeriod), id == 0 ? null : new { id });
         }
+
         var actor = ActorId.HasValue
             ? await db.Employees.AsNoTracking().FirstOrDefaultAsync(x => x.Id == ActorId.Value)
             : null;
         if (actor is null && !IsAdmin) return Forbid();
+
         var creatorName = actor is not null
             ? (actor.FirstName + " " + actor.LastName).Trim()
             : User.FindFirst("AdminDisplayName")?.Value ?? User.Identity?.Name ?? "مدیر سامانه";
-        var item = new QualityAuditPeriod
+
+        QualityAuditPeriod item;
+        if (id == 0)
         {
-            Title = title.Trim(), AuditTypeId = auditTypeId,
-            StartDate = startDate.Date, EndDate = endDate.Date,
-            Status = QualityAuditPeriodStatuses.Draft,
-            CreatedByEmployeeId = actor?.Id,
-            CreatedByName = creatorName,
-            CreatedAtUtc = DateTime.UtcNow
-        };
-        db.QualityAuditPeriods.Add(item);
+            item = new QualityAuditPeriod
+            {
+                CreatedByEmployeeId = actor?.Id,
+                CreatedByName = creatorName,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            db.QualityAuditPeriods.Add(item);
+        }
+        else
+        {
+            item = await db.QualityAuditPeriods.FirstOrDefaultAsync(x => x.Id == id)
+                ?? throw new InvalidOperationException("دوره ممیزی یافت نشد.");
+            if (item.Status != QualityAuditPeriodStatuses.Draft) return Forbid();
+        }
+
+        item.Title = title.Trim();
+        item.AuditTypeId = auditTypeId;
+        item.StartDate = startDate.Date;
+        item.EndDate = endDate.Date;
+        if (id == 0) item.Status = QualityAuditPeriodStatuses.Draft;
+
         await db.SaveChangesAsync();
-        await audit.WriteAsync("ایجاد پیش‌نویس دوره ممیزی", "QualityAuditPeriod", item.Id.ToString(), item.Title);
+        await audit.WriteAsync(id == 0 ? "ایجاد پیش‌نویس دوره ممیزی" : "ویرایش اطلاعات دوره ممیزی",
+            "QualityAuditPeriod", item.Id.ToString(), item.Title);
+
+        if (id == 0)
+            return RedirectToAction(nameof(PeriodMembers), new { id = item.Id });
         return RedirectToAction(nameof(PeriodMembers), new { id = item.Id });
     }
 

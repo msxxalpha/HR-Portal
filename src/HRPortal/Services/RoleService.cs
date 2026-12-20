@@ -11,7 +11,7 @@ public class RoleService(HRPortalDbContext db)
     {
         "HR_MANAGER", "ORG_MANAGER", "SETTINGS_MANAGER", "PAYROLL_USER", "EMPLOYEE",
         "USER_MANAGER", "ROLE_MANAGER", "WORKFLOW_MANAGER", "SUGGESTION_MANAGER",
-        "PERFORMANCE_MANAGER", "PERFORMANCE_EVALUATOR", "OUTSOURCED_SERVICES_MANAGER", "ENGINEERING_DOCUMENTS_MANAGER"
+        "PERFORMANCE_MANAGER", "PERFORMANCE_EVALUATOR", "OUTSOURCED_SERVICES_MANAGER", "ENGINEERING_DOCUMENTS_MANAGER", "QUALITY_AUDIT_MANAGER"
     };
 
     public static bool IsBuiltInRoleCode(string? code) =>
@@ -76,6 +76,11 @@ public class RoleService(HRPortalDbContext db)
         ("ProductWarranty.Register", "ثبت محموله و شروع گارانتی محصولات", "ماژول‌های حوزه بازرگانی"),
         ("ProductWarranty.Inquiry", "استعلام گارانتی محصولات", "ماژول‌های حوزه بازرگانی"),
         ("ProductWarranty.Reports", "مشاهده داشبورد و گزارش‌های گارانتی", "ماژول‌های حوزه بازرگانی"),
+        ("QualityAudits.View", "مشاهده داشبورد و فهرست ممیزی‌ها", "ماژولهای سیستم مدیریت کیفیت"),
+        ("QualityAudits.Manage", "مدیریت نقشه فرایندی، دوره‌ها و اطلاعات پایه ممیزی", "ماژولهای سیستم مدیریت کیفیت"),
+        ("QualityAudits.Audit", "ثبت عدم انطباق و درخواست اقدام اصلاحی", "ماژولهای سیستم مدیریت کیفیت"),
+        ("QualityAudits.CorrectiveAction", "تکمیل تحلیل علل و برنامه اقدام اصلاحی", "ماژولهای سیستم مدیریت کیفیت"),
+        ("QualityAudits.Reports", "مشاهده گزارش‌های ممیزی و عدم انطباق", "ماژولهای سیستم مدیریت کیفیت"),
         ("EngineeringDocuments.Manage", "مدیریت ساختار و مستندات مهندسی", "مدیریت عملیات کارخانه")
     ];
 
@@ -185,6 +190,9 @@ public class RoleService(HRPortalDbContext db)
         await EnsureRoleAsync("ENGINEERING_DOCUMENTS_MANAGER", "مدیریت آرشیو مستندات مهندسی",
             "مدیریت درختواره و بارگذاری نسخه‌های مستندات مهندسی",
             ["EngineeringDocuments.View", "EngineeringDocuments.Manage"]);
+        await EnsureRoleAsync("QUALITY_AUDIT_MANAGER", "مدیریت فرایند ممیزی",
+            "مدیریت نقشه فرایندی، دوره‌های ممیزی، مراجع استاندارد و گزارش‌ها",
+            ["QualityAudits.View", "QualityAudits.Manage", "QualityAudits.Audit", "QualityAudits.CorrectiveAction", "QualityAudits.Reports", "Workflow.Inbox"]);
 
         // Existing roles that already hold the legacy all-access renewal permission
         // receive the new granular capabilities too; no existing assignment is revoked.

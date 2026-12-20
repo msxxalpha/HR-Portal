@@ -1,0 +1,197 @@
+(() => {
+    const normalizeDigits = value => String(value ?? "")
+        .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+        .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    const collator = new Intl.Collator("fa", { numeric: true, sensitivity: "base" });
+
+    document.querySelectorAll("[data-qa-grid]").forEach(table => {
+        const card = table.closest(".qa-card") || table.parentElement;
+        const search = card?.querySelector(".qa-search");
+        const pageSizeSelect = card?.querySelector(".qa-page-size");
+        const footer = card?.querySelector(".qa-grid-footer") || (() => {
+            const node = document.createElement("div");
+            node.className = "qa-grid-footer";
+            table.parentElement.insertAdjacentElement("afterend", node);
+            return node;
+        })();
+        let rows = [...table.querySelectorAll("tbody tr")];
+        let query = "";
+        let page = 0;
+        let pageSize = Math.max(1, Number.parseInt(pageSizeSelect?.value || table.dataset.pageSize || "10", 10) || 10);
+        let sortColumn = -1;
+        let ascending = true;
+
+        function rowValue(row, column) {
+            const cell = row.cells[column];
+            return cell?.dataset.sort || cell?.textContent?.trim() || "";
+        }
+
+        function sortRows() {
+            if (sortColumn < 0) return;
+            rows.sort((a, b) => {
+                const leftRaw = rowValue(a, sortColumn);
+                const rightRaw = rowValue(b, sortColumn);
+                const left = normalizeDigits(leftRaw).replace(/[٬,٪%\s]/g, "");
+                const right = normalizeDigits(rightRaw).replace(/[٬,٪%\s]/g, "");
+                const leftNumber = Number(left);
+                const rightNumber = Number(right);
+                const numeric = left !== "" && right !== "" && Number.isFinite(leftNumber) && Number.isFinite(rightNumber);
+                const result = numeric ? leftNumber - rightNumber : collator.compare(leftRaw, rightRaw);
+                return ascending ? result : -result;
+            });
+            rows.forEach(row => table.tBodies[0].appendChild(row));
+        }
+
+        function render() {
+            rows = [...table.querySelectorAll("tbody tr")];
+            const filtered = rows.filter(row => row.textContent.toLocaleLowerCase("fa").includes(query));
+            const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+            page = Math.min(page, totalPages - 1);
+            const start = page * pageSize;
+            const visible = new Set(filtered.slice(start, start + pageSize));
+            rows.forEach(row => { row.hidden = !visible.has(row); });
+            if (footer) {
+                footer.innerHTML = "";
+                const summary = document.createElement("span");
+                summary.className = "qa-page-summary";
+                summary.textContent = "نمایش " + (filtered.length ? start + 1 : 0) + " تا " + Math.min(start + pageSize, filtered.length) + " از " + filtered.length + " ردیف";
+                const actions = document.createElement("div");
+                actions.className = "qa-page-actions";
+                const info = document.createElement("span");
+                info.textContent = "صفحه " + (page + 1) + " از " + totalPages;
+                const prev = document.createElement("button");
+                prev.type = "button"; prev.className = "qa-btn qa-btn-small qa-btn-outline"; prev.textContent = "قبلی";
+                prev.disabled = page === 0;
+                prev.addEventListener("click", () => { page = Math.max(0, page - 1); render(); });
+                const next = document.createElement("button");
+                next.type = "button"; next.className = "qa-btn qa-btn-small qa-btn-outline"; next.textContent = "بعدی";
+                next.disabled = page >= totalPages - 1;
+                next.addEventListener("click", () => { page = Math.min(totalPages - 1, page + 1); render(); });
+                actions.append(prev, info, next);
+                footer.append(summary, actions);
+            }
+        }
+
+        search?.addEventListener("input", () => {
+            query = search.value.trim().toLocaleLowerCase("fa");
+            page = 0;
+            render();
+        });
+        pageSizeSelect?.addEventListener("change", () => {
+            pageSize = Math.max(1, Number.parseInt(pageSizeSelect.value, 10) || 10);
+            page = 0;
+            render();
+        });
+
+        table.querySelectorAll("thead th").forEach((header, index) => {
+            header.tabIndex = 0;
+            header.title = "برای مرتب‌سازی کلیک کنید";
+            const doSort = () => {
+                if (sortColumn === index) ascending = !ascending;
+                else { sortColumn = index; ascending = true; }
+                sortRows();
+                page = 0;
+                render();
+            };
+            header.addEventListener("click", doSort);
+            header.addEventListener("keydown", event => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    doSort();
+                }
+            });
+        });
+
+        render();
+    });
+
+    document.querySelectorAll("[data-qa-select-search]").forEach(search => {
+        const target = document.getElementById(search.dataset.target || "");
+        if (!target) return;
+        const options = [...target.options];
+        search.addEventListener("input", () => {
+            const query = normalizeDigits(search.value).trim().toLocaleLowerCase("fa");
+            for (const option of options) {
+                if (!option.value) { option.hidden = false; continue; }
+                option.hidden = query.length > 0 &&
+                    !normalizeDigits(option.textContent).toLocaleLowerCase("fa").includes(query);
+            }
+            if (target.selectedOptions[0]?.hidden) target.value = "";
+        });
+    });
+
+    const periodSelect = document.getElementById("qa-period");
+    const processSelect = document.getElementById("qa-process");
+    if (periodSelect && processSelect) {
+        const options = [...processSelect.options].slice(1);
+        const applyPeriod = () => {
+            const periodId = periodSelect.value;
+            processSelect.value = "";
+            processSelect.disabled = !periodId;
+            for (const option of options) {
+                option.hidden = !periodId || option.dataset.periodId !== periodId;
+            }
+            const placeholder = processSelect.options[0];
+            if (placeholder) placeholder.textContent = periodId ? "انتخاب فرایند تخصیص‌یافته" : "ابتدا دوره ممیزی را انتخاب کنید";
+        };
+        periodSelect.addEventListener("change", applyPeriod);
+        applyPeriod();
+    }
+
+    const sourceSelect = document.getElementById("qa-requirement-source");
+    const clauseBox = document.getElementById("qa-clause-box");
+    const externalBox = document.getElementById("qa-external-reference-box");
+    const referenceSelect = document.getElementById("qa-reference");
+    const clauseSelect = document.getElementById("qa-clause");
+
+    function toggleRequirementSource() {
+        const standard = !sourceSelect || sourceSelect.value === "Standard";
+        if (clauseBox) clauseBox.hidden = !standard;
+        if (externalBox) externalBox.hidden = standard;
+        if (clauseSelect) clauseSelect.required = standard;
+        const external = externalBox?.querySelector("input");
+        if (external) external.required = !standard;
+        if (referenceSelect) referenceSelect.required = standard;
+    }
+    sourceSelect?.addEventListener("change", toggleRequirementSource);
+    toggleRequirementSource();
+
+    async function loadClauses() {
+        if (!referenceSelect || !clauseSelect) return;
+        const referenceId = referenceSelect.value;
+        const api = clauseSelect.dataset.clauseApi;
+        const selected = clauseSelect.dataset.selected || "";
+        clauseSelect.innerHTML = '<option value="">در حال دریافت فهرست بندها...</option>';
+        clauseSelect.disabled = true;
+        if (!referenceId || !api) {
+            clauseSelect.innerHTML = '<option value="">ابتدا مرجع استاندارد را انتخاب کنید</option>';
+            clauseSelect.disabled = false;
+            return;
+        }
+        try {
+            const response = await fetch(api + "?referenceId=" + encodeURIComponent(referenceId), {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            if (!response.ok) throw new Error("Clause list unavailable");
+            const rows = await response.json();
+            clauseSelect.innerHTML = '<option value="">انتخاب شماره بند استاندارد</option>';
+            for (const item of rows) {
+                const option = document.createElement("option");
+                option.value = item.id;
+                option.textContent = item.clauseCode + " — " + (item.title || "");
+                option.selected = String(item.id) === selected;
+                clauseSelect.appendChild(option);
+            }
+            clauseSelect.disabled = false;
+        } catch {
+            clauseSelect.innerHTML = '<option value="">دریافت فهرست بندها ناموفق بود؛ صفحه را تازه‌سازی کنید</option>';
+            clauseSelect.disabled = false;
+        }
+    }
+    referenceSelect?.addEventListener("change", () => {
+        if (clauseSelect) clauseSelect.dataset.selected = "";
+        void loadClauses();
+    });
+    if (referenceSelect?.value && clauseSelect && clauseSelect.options.length <= 1) void loadClauses();
+})();

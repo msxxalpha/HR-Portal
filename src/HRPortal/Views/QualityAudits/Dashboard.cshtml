@@ -23,8 +23,9 @@
     </section>
     <div class="qa-grid-two">
         <section class="qa-card">
-            <div class="qa-section-head"><div><h2>آخرین دوره‌های ممیزی</h2><p>دوره‌های فعال و در حال تعریف</p></div><a class="qa-link" href="/QualityAudits/Periods">همه دوره‌ها</a></div>
-            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="8">
+            <div class="qa-section-head"><div><h2>آخرین دوره‌های ممیزی</h2><span>دوره‌های فعال و در حال تعریف</span></div><a class="qa-link" href="/QualityAudits/Periods">همه دوره‌ها</a></div>
+            <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در دوره‌ها..." /><select class="qa-page-size"><option>5</option><option selected>10</option></select></div>
+            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="10">
                 <thead><tr><th>عنوان دوره</th><th>نوع ممیزی</th><th>شروع</th><th>پایان</th><th>وضعیت</th></tr></thead>
                 <tbody>
                 @foreach (var p in Model.RecentPeriods)
@@ -33,11 +34,12 @@
                 }
                 @if (Model.RecentPeriods.Count == 0) { <tr><td colspan="5" class="qa-empty">هنوز دوره‌ای تعریف نشده است.</td></tr> }
                 </tbody>
-            </table></div>
+            </table></div><div class="qa-grid-footer"></div>
         </section>
         <section class="qa-card">
-            <div class="qa-section-head"><div><h2>آخرین عدم انطباق‌ها</h2><p>سوابقی که در محدوده دسترسی شما قرار دارند</p></div><a class="qa-link" href="/QualityAudits/Nonconformities">فهرست کامل</a></div>
-            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="8">
+            <div class="qa-section-head"><div><h2>آخرین عدم انطباق‌ها</h2><span>سوابقی که در محدوده دسترسی شما قرار دارند</span></div><a class="qa-link" href="/QualityAudits/Nonconformities">فهرست کامل</a></div>
+            <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در عدم انطباق‌ها..." /><select class="qa-page-size"><option>5</option><option selected>10</option></select></div>
+            <div class="qa-table-wrap"><table class="qa-table" data-qa-grid data-page-size="10">
                 <thead><tr><th>کد</th><th>فرایند</th><th>شدت</th><th>مسئول</th><th>وضعیت</th><th>جزئیات</th></tr></thead>
                 <tbody>
                 @foreach (var n in Model.RecentNonconformities)
@@ -46,7 +48,7 @@
                 }
                 @if (Model.RecentNonconformities.Count == 0) { <tr><td colspan="6" class="qa-empty">عدم انطباقی ثبت نشده است.</td></tr> }
                 </tbody>
-            </table></div>
+            </table></div><div class="qa-grid-footer"></div>
         </section>
     </div>
 </div>

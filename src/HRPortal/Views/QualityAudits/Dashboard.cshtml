@@ -8,8 +8,8 @@
     <section class="qa-page-head">
         <div><span class="qa-eyebrow">سیستم مدیریت کیفیت</span><h1>مدیریت فرایند ممیزی</h1><p>پایش دوره‌های ممیزی، عدم انطباق‌ها و برنامه‌های اقدام اصلاحی</p></div>
         <div class="qa-head-actions">
-            @if (User.HasClaim("Permission","QualityAudits.Manage")) { <a class="qa-btn qa-btn-outline" href="/QualityAudits/CreatePeriod">تعریف دوره ممیزی</a> }
-            @if (User.HasClaim("Permission","QualityAudits.Audit")) { <a class="qa-btn qa-btn-primary" href="/QualityAudits/CreateNonconformity">ثبت عدم انطباق جدید</a> }
+            @if (User.HasClaim("IsAdmin","1") || User.HasClaim("Permission","QualityAudits.Manage")) { <a class="qa-btn qa-btn-outline" href="/QualityAudits/CreatePeriod">تعریف دوره ممیزی</a> }
+            @if (User.HasClaim("IsAdmin","1") || User.HasClaim("Permission","QualityAudits.Audit")) { <a class="qa-btn qa-btn-primary" href="/QualityAudits/CreateNonconformity">ثبت عدم انطباق جدید</a> }
         </div>
     </section>
     @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }

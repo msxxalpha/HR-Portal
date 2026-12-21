@@ -420,6 +420,17 @@ public class QualityAuditRootCauseVm
     public string ActionType { get; set; } = "";
 }
 
+public class QualityAuditReviewVm
+{
+    public QualityAuditNonconformity Nonconformity { get; set; } = null!;
+    public QualityAuditTask Task { get; set; } = null!;
+    public QualityAuditReviewRound Round { get; set; } = null!;
+    public List<QualityAuditCauseNode> CauseNodes { get; set; } = [];
+    public List<QualityAuditWhy> Whys { get; set; } = [];
+    public List<QualityAuditAction> Actions { get; set; } = [];
+    public List<QualityAuditReviewReason> Reasons { get; set; } = [];
+}
+
 public class QualityAuditReferralVm
 {
     public QualityAuditTask Task { get; set; } = null!;

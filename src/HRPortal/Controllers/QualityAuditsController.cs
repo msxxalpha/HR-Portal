@@ -1237,11 +1237,21 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         }
 
         var oldExampleLinks = await db.QualityAuditNonconformityExamples
+            .Include(x => x.Example)
             .Where(x => x.NonconformityId == id).ToListAsync();
-        db.QualityAuditNonconformityExamples.RemoveRange(oldExampleLinks);
+        var desiredExampleKeys = cleanedExamples.Select(x => x.Normalized).ToHashSet(StringComparer.Ordinal);
+        foreach (var oldLink in oldExampleLinks)
+        {
+            if (!desiredExampleKeys.Contains(oldLink.Example.NormalizedTitle))
+                db.QualityAuditNonconformityExamples.Remove(oldLink);
+        }
+        var existingLinkedKeys = oldExampleLinks
+            .Where(x => desiredExampleKeys.Contains(x.Example.NormalizedTitle))
+            .Select(x => x.Example.NormalizedTitle).ToHashSet(StringComparer.Ordinal);
         for (var index = 0; index < cleanedExamples.Count; index++)
         {
             var entry = cleanedExamples[index];
+            if (existingLinkedKeys.Contains(entry.Normalized)) continue;
             db.QualityAuditNonconformityExamples.Add(new QualityAuditNonconformityExample
             {
                 NonconformityId = id,

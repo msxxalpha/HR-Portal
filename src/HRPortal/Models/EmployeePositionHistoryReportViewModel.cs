@@ -7,6 +7,11 @@ public sealed class EmployeePositionHistoryReportViewModel
     public string ChangeType { get; set; } = "all";
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
+    public DateTime? StatusAsOf { get; set; }
+    public int AssignedEmployees { get; set; }
+    public int TotalActivePositions { get; set; }
+    public int OccupiedPositions { get; set; }
+    public int VacantPositions { get; set; }
     public List<EmployeePositionHistoryRow> Rows { get; set; } = [];
     public List<EmployeePositionHistoryEmployeeOption> EmployeeOptions { get; set; } = [];
 }

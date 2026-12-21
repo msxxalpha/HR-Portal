@@ -5,6 +5,7 @@
         ? "ویرایش عدم انطباق"
         : "شرح عدم انطباق و درخواست اقدام اصلاحی";
     var isAdministrativeEdit = ViewBag.IsAdministrativeEdit is bool edit && edit;
+    var exampleRows = Model.ExampleTitles.Count > 0 ? Model.ExampleTitles : new List<string> { "" };
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -34,7 +35,7 @@
         </div>
     </section>
     <section class="qa-card qa-wizard-card">
-        <form asp-action="SaveNonconformityDetails" method="post" class="qa-form-grid" data-qa-source-toggle>
+        <form asp-action="SaveNonconformityDetails" method="post" enctype="multipart/form-data" class="qa-form-grid" data-qa-source-toggle>
             @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" />
             <label>مرجع استاندارد / الزام
                 <select id="qa-reference" name="referenceId"><option value="">انتخاب مرجع</option>@foreach(var r in Model.References){<option value="@r.Id" selected="@(Model.Nonconformity.ReferenceId==r.Id)">@r.Title</option>}</select>
@@ -58,7 +59,48 @@
             <label>نوع مغایرت *
                 <select name="severity" required><option value="Major" selected="@(Model.Nonconformity.Severity=="Major")">Major — اساسی</option><option value="Minor" selected="@(Model.Nonconformity.Severity=="Minor")">Minor — جزئی</option></select>
             </label>
-            <label class="qa-field-wide">شرح عدم انطباق *<textarea name="description" rows="5" maxlength="4000" required placeholder="شرح عینی مغایرت، شواهد ممیزی و الزام برآورده‌نشده را وارد کنید.">@Model.Nonconformity.Description</textarea></label>
+            <label class="qa-field-wide">شرح عدم انطباق *
+                <textarea name="description" rows="5" maxlength="4000" required placeholder="شرح عینی مغایرت، شواهد ممیزی و الزام برآورده‌نشده را وارد کنید.">@Model.Nonconformity.Description</textarea>
+            </label>
+
+            <div class="qa-field-wide" data-qa-examples data-suggestions-url="@Url.Action("GetNonconformityExampleSuggestions", "QualityAudits")">
+                <label>مصادیق عدم انطباق</label>
+                <p class="qa-muted">هر مصداق را در یک ردیف جداگانه وارد کنید. با تایپ بخشی از عنوان، موارد ثبت‌شده قبلی برای انتخاب پیشنهاد می‌شوند.</p>
+                <div data-qa-example-rows>
+                    @foreach (var example in exampleRows)
+                    {
+                        <div class="qa-example-row">
+                            <input type="text" name="exampleTitles" value="@example" maxlength="300" list="qa-example-options" autocomplete="off" placeholder="عنوان مصداق عدم انطباق" />
+                            <button type="button" class="qa-btn qa-btn-small qa-btn-outline" data-qa-remove-example>حذف ردیف</button>
+                        </div>
+                    }
+                </div>
+                <datalist id="qa-example-options">
+                    @foreach (var suggestion in Model.ExampleSuggestions)
+                    {
+                        <option value="@suggestion"></option>
+                    }
+                </datalist>
+                <button type="button" class="qa-btn qa-btn-small qa-btn-outline" data-qa-add-example>افزودن مصداق دیگر</button>
+            </div>
+
+            <label class="qa-field-wide">پیوست‌های عدم انطباق
+                <input type="file" name="files" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.txt,.csv" />
+                <small class="qa-muted">حداکثر ۱۰ فایل، هر فایل تا ۱۰ مگابایت و مجموع پیوست‌ها تا ۲۵ مگابایت. قالب‌های PDF، Office، تصویر، متن و CSV پذیرفته می‌شوند.</small>
+            </label>
+            @if (Model.Attachments.Count > 0)
+            {
+                <div class="qa-field-wide">
+                    <strong>پیوست‌های ثبت‌شده قبلی</strong>
+                    <ul>
+                        @foreach (var attachment in Model.Attachments)
+                        {
+                            <li><a asp-action="DownloadNonconformityAttachment" asp-route-id="@attachment.Id">@attachment.OriginalFileName</a> <small class="qa-muted">(@((attachment.FileSize / 1024.0).ToString("N0")) KB)</small></li>
+                        }
+                    </ul>
+                </div>
+            }
+
             <div class="qa-check-grid qa-field-wide">
                 <label class="qa-check"><input type="checkbox" name="isNew" value="true" checked="@Model.Nonconformity.IsNew" /> مغایرت جدید</label>
                 <label class="qa-check"><input type="checkbox" name="isRepeat" value="true" checked="@Model.Nonconformity.IsRepeat" /> مغایرت تکراری</label>
@@ -70,7 +112,7 @@
                 <select id="qa-responsible" name="responsibleEmployeeId" required><option value="">انتخاب مسئول مغایرت</option>@foreach(var e in Model.ResponsibleEmployees){<option value="@e.Id" selected="@(Model.Nonconformity.ResponsibleEmployeeId==e.Id)">@e.FullName — @e.PositionTitle — @e.PersonnelNumber</option>}</select>
                 <small class="qa-muted">پس از ثبت نهایی، وظیفه ارجاع عدم انطباق به کارتابل این مسئول ارسال می‌شود.</small>
             </label>
-            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">@(isAdministrativeEdit ? "ذخیره و ثبت سوابق تغییر" : "ذخیره اطلاعات و مشاهده پیش‌نمایش")</button></div>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary" type="submit">@(isAdministrativeEdit ? "ذخیره تغییرات و ثبت سوابق" : "ذخیره اطلاعات و مشاهده پیش‌نمایش")</button></div>
         </form>
     </section>
 </div>

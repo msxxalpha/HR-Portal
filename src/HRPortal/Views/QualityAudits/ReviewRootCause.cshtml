@@ -1,0 +1,116 @@
+@model QualityAuditReviewVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "بررسی تحلیل علل و برنامه اقدام";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head">
+        <div>
+            <span class="qa-eyebrow">کارتابل سرممیز · دور بررسی @Model.Round.RoundNumber</span>
+            <h1>بررسی تحلیل علل و برنامه اقدام</h1>
+            <p>@Model.Nonconformity.NonconformityCode · @Model.Nonconformity.Period.Title · ارسال‌کننده: @Model.Round.SubmittedByEmployee.FirstName @Model.Round.SubmittedByEmployee.LastName</p>
+        </div>
+        <a class="qa-btn qa-btn-outline" href="/Workflow/Inbox">بازگشت به کارتابل</a>
+    </section>
+    <div class="qa-alert qa-alert-info">
+        بسته ثبت‌شده را بررسی کنید. در صورت عدم تأیید، انتخاب علت الزامی است و بسته برای اصلاح به همان کاربری که آن را ارسال کرده بازمی‌گردد.
+        تاریخ ارسال: @PersianDateService.FormatDateTime(PersianDateService.ToTehran(Model.Round.SubmittedAtUtc))
+    </div>
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+
+    <section class="qa-card">
+        <h2>مشخصات عدم انطباق</h2>
+        <div class="qa-summary-grid">
+            <div><small>کد</small><strong>@Model.Nonconformity.NonconformityCode</strong></div>
+            <div><small>شدت</small><strong>@Model.Nonconformity.Severity</strong></div>
+            <div><small>فرایند</small><strong>@Model.Nonconformity.Process.Title</strong></div>
+            <div><small>واحد</small><strong>@Model.Nonconformity.OrganizationNode.Title</strong></div>
+        </div>
+        <div class="qa-description-box"><strong>شرح عدم انطباق</strong><p>@Model.Nonconformity.Description</p></div>
+    </section>
+
+    <section class="qa-card">
+        <h2>تحلیل عوامل 6M</h2>
+        <div class="qa-tree-preview">
+            @foreach (var root in Model.CauseNodes.Where(x => x.IsSystemRoot).OrderBy(x => x.SortOrder))
+            {
+                <div class="qa-tree-preview-root">
+                    <strong>@root.Title</strong>
+                    <ul>
+                        @foreach (var child in Model.CauseNodes.Where(x => x.RootKey == root.RootKey && x.ParentId.HasValue).OrderBy(x => x.SortOrder))
+                        {
+                            <li><strong>@child.Title</strong>@if (!string.IsNullOrWhiteSpace(child.Description)){<span> — @child.Description</span>}</li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section class="qa-card">
+        <h2>تحلیل علت ریشه‌ای 5Why</h2>
+        <ol class="qa-why-preview">
+            @foreach (var why in Model.Whys.OrderBy(x => x.WhyNumber))
+            {
+                <li><strong>چرا؟ @why.WhyNumber</strong><p>@why.Explanation</p></li>
+            }
+        </ol>
+    </section>
+
+    <section class="qa-card">
+        <h2>اقدامات واکنشی و اصلاحی</h2>
+        <div class="qa-table-wrap">
+            <table class="qa-table">
+                <thead><tr><th>نوع اقدام</th><th>عنوان و شرح</th><th>مسئول</th><th>شروع</th><th>پایان</th></tr></thead>
+                <tbody>
+                    @foreach (var action in Model.Actions.OrderBy(x => x.ActionType).ThenBy(x => x.StartDate))
+                    {
+                        <tr>
+                            <td>@(action.ActionType == QualityAuditActionTypes.Reactive ? "واکنشی" : "اصلاحی")</td>
+                            <td><strong>@action.Title</strong><small>@action.Description</small></td>
+                            <td>@action.AssignedEmployee.FirstName @action.AssignedEmployee.LastName</td>
+                            <td>@PersianDateService.Format(action.StartDate)</td>
+                            <td>@PersianDateService.Format(action.EndDate)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="qa-card qa-confirm-card">
+        <h2>نتیجه بررسی سرممیز</h2>
+        <form asp-action="DecideRootCauseReview" method="post" class="qa-stack">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Nonconformity.Id" />
+            <input type="hidden" name="taskId" value="@Model.Task.Id" />
+            <input type="hidden" name="decision" value="Approved" />
+            <label class="qa-field-wide">ملاحظات تأیید (اختیاری)
+                <textarea name="comment" rows="3" maxlength="2000" placeholder="ملاحظات سرممیز برای ثبت در تاریخچه..."></textarea>
+            </label>
+            <button type="submit" class="qa-btn qa-btn-primary" onclick="return confirm('بسته تحلیل و برنامه اقدام تأیید شود؟')">تأیید تحلیل و برنامه اقدام</button>
+        </form>
+        <div class="qa-divider"></div>
+        <form asp-action="DecideRootCauseReview" method="post" class="qa-stack">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Nonconformity.Id" />
+            <input type="hidden" name="taskId" value="@Model.Task.Id" />
+            <input type="hidden" name="decision" value="Rejected" />
+            <label class="qa-field-wide">علت عدم تأیید *
+                <select name="reasonId" required>
+                    <option value="">انتخاب علت از فهرست دلایل فعال</option>
+                    @foreach (var reason in Model.Reasons)
+                    {
+                        <option value="@reason.Id">@reason.Title</option>
+                    }
+                </select>
+            </label>
+            <label class="qa-field-wide">ملاحظات و توضیحات اصلاحی
+                <textarea name="comment" rows="4" maxlength="2000" placeholder="موارد مورد انتظار برای بازنگری و اصلاح را به‌صورت روشن بنویسید."></textarea>
+            </label>
+            <button type="submit" class="qa-btn qa-btn-danger" onclick="return confirm('بسته برای اصلاح به کاربر ارسال‌کننده بازگردانده شود؟')">عدم تأیید و بازگشت برای بازنگری</button>
+        </form>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

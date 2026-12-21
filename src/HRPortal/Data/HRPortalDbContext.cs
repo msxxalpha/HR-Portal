@@ -78,6 +78,9 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<QualityAuditReference> QualityAuditReferences => Set<QualityAuditReference>();
     public DbSet<QualityAuditClause> QualityAuditClauses => Set<QualityAuditClause>();
     public DbSet<QualityAuditNonconformity> QualityAuditNonconformities => Set<QualityAuditNonconformity>();
+    public DbSet<QualityAuditExampleCatalog> QualityAuditExampleCatalogs => Set<QualityAuditExampleCatalog>();
+    public DbSet<QualityAuditNonconformityExample> QualityAuditNonconformityExamples => Set<QualityAuditNonconformityExample>();
+    public DbSet<QualityAuditAttachment> QualityAuditAttachments => Set<QualityAuditAttachment>();
     public DbSet<QualityAuditTask> QualityAuditTasks => Set<QualityAuditTask>();
     public DbSet<QualityAuditCauseNode> QualityAuditCauseNodes => Set<QualityAuditCauseNode>();
     public DbSet<QualityAuditWhy> QualityAuditWhys => Set<QualityAuditWhy>();
@@ -823,6 +826,39 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.HasOne(x => x.ResponsibleEmployee).WithMany().HasForeignKey(x => x.ResponsibleEmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.SubmittedByEmployee).WithMany().HasForeignKey(x => x.SubmittedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.DelegatedToEmployee).WithMany().HasForeignKey(x => x.DelegatedToEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditExampleCatalog>(e =>
+        {
+            e.ToTable("QualityAuditExampleCatalog");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.NormalizedTitle).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => x.NormalizedTitle).IsUnique().HasDatabaseName("UX_QualityAuditExampleCatalog_NormalizedTitle");
+        });
+        modelBuilder.Entity<QualityAuditNonconformityExample>(e =>
+        {
+            e.ToTable("QualityAuditNonconformityExamples");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.NonconformityId, x.ExampleCatalogId }).IsUnique()
+                .HasDatabaseName("UX_QualityAuditNonconformityExamples_NC_Example");
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.Examples)
+                .HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Example).WithMany(x => x.Nonconformities)
+                .HasForeignKey(x => x.ExampleCatalogId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditAttachment>(e =>
+        {
+            e.ToTable("QualityAuditAttachments");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.OriginalFileName).HasMaxLength(255).IsRequired();
+            e.Property(x => x.ContentType).HasMaxLength(150).IsRequired();
+            e.Property(x => x.FileContent).HasColumnType("varbinary(max)").IsRequired();
+            e.HasIndex(x => new { x.NonconformityId, x.UploadedAtUtc })
+                .HasDatabaseName("IX_QualityAuditAttachments_NC_Uploaded");
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.Attachments)
+                .HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.UploadedByEmployee).WithMany()
+                .HasForeignKey(x => x.UploadedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
         });
         modelBuilder.Entity<QualityAuditTask>(e =>
         {

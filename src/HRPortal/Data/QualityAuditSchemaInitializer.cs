@@ -298,6 +298,45 @@ BEGIN
     );
 END;
 
+IF OBJECT_ID(N'dbo.QualityAuditExampleCatalog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.QualityAuditExampleCatalog(
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditExampleCatalog PRIMARY KEY,
+        Title nvarchar(300) NOT NULL,
+        NormalizedTitle nvarchar(300) NOT NULL,
+        CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_QualityAuditExampleCatalog_CreatedAt DEFAULT SYSUTCDATETIME()
+    );
+END;
+
+IF OBJECT_ID(N'dbo.QualityAuditNonconformityExamples', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.QualityAuditNonconformityExamples(
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditNonconformityExamples PRIMARY KEY,
+        NonconformityId int NOT NULL,
+        ExampleCatalogId int NOT NULL,
+        SortOrder int NOT NULL CONSTRAINT DF_QualityAuditNonconformityExamples_SortOrder DEFAULT 0,
+        CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_QualityAuditNonconformityExamples_CreatedAt DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_QualityAuditNonconformityExamples_NC FOREIGN KEY(NonconformityId) REFERENCES dbo.QualityAuditNonconformities(Id),
+        CONSTRAINT FK_QualityAuditNonconformityExamples_Example FOREIGN KEY(ExampleCatalogId) REFERENCES dbo.QualityAuditExampleCatalog(Id)
+    );
+END;
+
+IF OBJECT_ID(N'dbo.QualityAuditAttachments', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.QualityAuditAttachments(
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditAttachments PRIMARY KEY,
+        NonconformityId int NOT NULL,
+        OriginalFileName nvarchar(255) NOT NULL,
+        ContentType nvarchar(150) NOT NULL CONSTRAINT DF_QualityAuditAttachments_ContentType DEFAULT N'application/octet-stream',
+        FileSize bigint NOT NULL,
+        FileContent varbinary(max) NOT NULL,
+        UploadedAtUtc datetime2 NOT NULL CONSTRAINT DF_QualityAuditAttachments_UploadedAt DEFAULT SYSUTCDATETIME(),
+        UploadedByEmployeeId int NULL,
+        CONSTRAINT FK_QualityAuditAttachments_NC FOREIGN KEY(NonconformityId) REFERENCES dbo.QualityAuditNonconformities(Id),
+        CONSTRAINT FK_QualityAuditAttachments_Uploader FOREIGN KEY(UploadedByEmployeeId) REFERENCES dbo.Employees(Id)
+    );
+END;
+
 IF OBJECT_ID(N'dbo.QualityAuditReviewReasons', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.QualityAuditReviewReasons(
@@ -387,6 +426,13 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_QualityAuditNonconformit
     CREATE UNIQUE INDEX UX_QualityAuditNonconformities_Code ON dbo.QualityAuditNonconformities(NonconformityCode);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditNonconformities_Period_Status' AND object_id=OBJECT_ID(N'dbo.QualityAuditNonconformities'))
     CREATE INDEX IX_QualityAuditNonconformities_Period_Status ON dbo.QualityAuditNonconformities(PeriodId,Status,CreatedAtUtc);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_QualityAuditExampleCatalog_NormalizedTitle' AND object_id=OBJECT_ID(N'dbo.QualityAuditExampleCatalog'))
+    CREATE UNIQUE INDEX UX_QualityAuditExampleCatalog_NormalizedTitle ON dbo.QualityAuditExampleCatalog(NormalizedTitle);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_QualityAuditNonconformityExamples_NC_Example' AND object_id=OBJECT_ID(N'dbo.QualityAuditNonconformityExamples'))
+    CREATE UNIQUE INDEX UX_QualityAuditNonconformityExamples_NC_Example ON dbo.QualityAuditNonconformityExamples(NonconformityId,ExampleCatalogId);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditAttachments_NC_Uploaded' AND object_id=OBJECT_ID(N'dbo.QualityAuditAttachments'))
+    CREATE INDEX IX_QualityAuditAttachments_NC_Uploaded ON dbo.QualityAuditAttachments(NonconformityId,UploadedAtUtc);
+
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditTasks_Assignee_Status' AND object_id=OBJECT_ID(N'dbo.QualityAuditTasks'))
     CREATE INDEX IX_QualityAuditTasks_Assignee_Status ON dbo.QualityAuditTasks(AssignedEmployeeId,Status,CreatedAtUtc);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditCauseNodes_NC_Parent' AND object_id=OBJECT_ID(N'dbo.QualityAuditCauseNodes'))

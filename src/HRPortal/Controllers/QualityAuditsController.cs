@@ -1390,6 +1390,50 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return RedirectToAction(nameof(Nonconformities));
     }
 
+    [HttpPost, Authorize, ValidateAntiForgeryToken]
+    public async Task<IActionResult> PermanentlyDeleteNonconformity(int id)
+    {
+        if (!IsAdmin) return Forbid();
+
+        var nc = await db.QualityAuditNonconformities
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (nc is null) return NotFound();
+
+        var nonconformityCode = nc.NonconformityCode;
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        // Detach self-referencing cause nodes first so every level can be deleted safely.
+        var causeNodes = await db.QualityAuditCauseNodes
+            .Where(x => x.NonconformityId == id).ToListAsync();
+        foreach (var node in causeNodes) node.ParentId = null;
+        if (causeNodes.Count > 0) await db.SaveChangesAsync();
+
+        db.QualityAuditTasks.RemoveRange(await db.QualityAuditTasks
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditReviewRounds.RemoveRange(await db.QualityAuditReviewRounds
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditHistories.RemoveRange(await db.QualityAuditHistories
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditAttachments.RemoveRange(await db.QualityAuditAttachments
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditNonconformityExamples.RemoveRange(await db.QualityAuditNonconformityExamples
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditActions.RemoveRange(await db.QualityAuditActions
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditWhys.RemoveRange(await db.QualityAuditWhys
+            .Where(x => x.NonconformityId == id).ToListAsync());
+        db.QualityAuditCauseNodes.RemoveRange(causeNodes);
+        db.QualityAuditNonconformities.Remove(nc);
+
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        await audit.WriteAsync("حذف قطعی عدم انطباق و تمام اطلاعات وابسته",
+            "QualityAuditNonconformity", id.ToString(), nonconformityCode);
+        TempData["Success"] = "عدم انطباق و تمام رکوردهای وابسته به آن به‌صورت قطعی حذف شدند.";
+        return RedirectToAction(nameof(Nonconformities));
+    }
+
     [HttpGet, Authorize(Policy = "QualityAudits.Audit")]
     public async Task<IActionResult> NonconformityPreview(int id)
     {
@@ -1771,16 +1815,22 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             return RedirectToAction(nameof(FiveWhy), new { id, taskId });
         }
         var old = await db.QualityAuditWhys.Where(x => x.NonconformityId == id).OrderBy(x => x.WhyNumber).ToListAsync();
-        var previousWhys = System.Text.Json.JsonSerializer.Serialize(old.Select(x => new { x.WhyNumber, x.Explanation }));
+        var previousWhys = old.Select(x => new { x.WhyNumber, x.Explanation }).ToList();
         db.QualityAuditWhys.RemoveRange(old);
+        var normalizedExplanations = explanations.Select(x => x.Trim()).ToList();
         for (var i = 0; i < 5; i++)
             db.QualityAuditWhys.Add(new QualityAuditWhy
             {
-                NonconformityId = id, WhyNumber = i + 1, Explanation = explanations[i].Trim()
+                NonconformityId = id, WhyNumber = i + 1, Explanation = normalizedExplanations[i]
             });
         await db.SaveChangesAsync();
-        var currentWhys = System.Text.Json.JsonSerializer.Serialize(explanations.Select((value, index) => new { WhyNumber = index + 1, Explanation = value.Trim() }));
-        var whyHistory = "قبل: " + previousWhys + " | بعد: " + currentWhys;
+        var currentWhys = normalizedExplanations.Select((value, index) =>
+            new { WhyNumber = index + 1, Explanation = value }).ToList();
+        var whyHistory = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Before = previousWhys,
+            After = currentWhys
+        });
         await AddHistoryAsync(task.Nonconformity, ActorId, "UpdateFiveWhy",
             task.Nonconformity.Status, task.Nonconformity.Status, whyHistory);
         await audit.WriteAsync("ثبت تحلیل 5Why", "QualityAuditNonconformity", id.ToString(), "پنج علت ریشه‌ای ثبت شد");

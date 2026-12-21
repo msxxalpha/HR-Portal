@@ -12,6 +12,7 @@
     var reviewRounds = ViewBag.ReviewRounds as List<QualityAuditReviewRound> ?? [];
     var actionEmployees = ViewBag.ActionEmployees as List<QualityAuditEmployeeOption> ?? [];
     var canManageRecords = ViewBag.CanManageRecords is bool manage && manage;
+    var isAdmin = User.HasClaim("IsAdmin", "1");
     var canReviewActions = ViewBag.CanReviewActions is bool review && review;
     var isLeadAuditor = ViewBag.IsLeadAuditor is bool lead && lead;
     var todayIran = ViewBag.TodayIran is DateTime today ? today : DateTime.Today;
@@ -73,6 +74,15 @@
                     <input type="hidden" name="id" value="@Model.Id" />
                     <input type="hidden" name="reason" value="حذف نرم توسط مدیر/سرممیز" />
                     <button class="qa-btn qa-btn-danger">حذف با حفظ سوابق</button>
+                </form>
+            }
+            @if (isAdmin)
+            {
+                <form asp-action="PermanentlyDeleteNonconformity" method="post"
+                      onsubmit="return confirm('هشدار: خود عدم انطباق، تمام اقدامات، پیوست‌ها، گردش کار، تحلیل 6M، پنج چرا، دورهای بررسی و تاریخچه آن برای همیشه حذف می‌شوند. ادامه می‌دهید؟')">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button class="qa-btn qa-btn-danger">حذف قطعی و همه سوابق وابسته</button>
                 </form>
             }
             <a class="qa-btn qa-btn-outline" href="@(ViewBag.BackToListUrl as string ?? "/QualityAudits/Nonconformities")">بازگشت به فهرست</a>
@@ -359,7 +369,57 @@
             {
                 var historyChanges = new List<(string Label, string Before, string After)>();
                 var historyLooksLikeJson = !string.IsNullOrWhiteSpace(item.Comment) && item.Comment.TrimStart().StartsWith("{");
-                if (item.Action == "EditNonconformity" && historyLooksLikeJson)
+                var isFiveWhyHistory = item.Action == "UpdateFiveWhy";
+                if (isFiveWhyHistory && !string.IsNullOrWhiteSpace(item.Comment))
+                {
+                    try
+                    {
+                        string beforeJson;
+                        string afterJson;
+                        if (historyLooksLikeJson)
+                        {
+                            using var historyDocument = JsonDocument.Parse(item.Comment!);
+                            var root = historyDocument.RootElement;
+                            beforeJson = root.GetProperty("Before").GetRawText();
+                            afterJson = root.GetProperty("After").GetRawText();
+                        }
+                        else
+                        {
+                            // Compatibility with older rows stored as: قبل: [...] | بعد: [...]
+                            const string separator = " | بعد: ";
+                            var splitAt = item.Comment!.IndexOf(separator, StringComparison.Ordinal);
+                            if (splitAt < 0) throw new JsonException("Invalid legacy 5WHY history.");
+                            beforeJson = item.Comment["قبل: ".Length..splitAt].Trim();
+                            afterJson = item.Comment[(splitAt + separator.Length)..].Trim();
+                        }
+
+                        using var beforeDocument = JsonDocument.Parse(beforeJson);
+                        using var afterDocument = JsonDocument.Parse(afterJson);
+                        var beforeByNumber = beforeDocument.RootElement.EnumerateArray()
+                            .ToDictionary(x => x.GetProperty("WhyNumber").GetInt32(),
+                                x => x.GetProperty("Explanation").GetString() ?? "");
+                        foreach (var afterValue in afterDocument.RootElement.EnumerateArray())
+                        {
+                            var number = afterValue.GetProperty("WhyNumber").GetInt32();
+                            var afterText = afterValue.GetProperty("Explanation").GetString() ?? "";
+                            var beforeText = beforeByNumber.GetValueOrDefault(number, "—");
+                            if (!string.Equals(beforeText, afterText, StringComparison.Ordinal))
+                            {
+                                var label = number switch
+                                {
+                                    1 => "چرایی اول", 2 => "چرایی دوم", 3 => "چرایی سوم",
+                                    4 => "چرایی چهارم", 5 => "چرایی پنجم", _ => "چرایی " + number
+                                };
+                                historyChanges.Add((label, beforeText, afterText));
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Never expose raw JSON when an old history row is malformed.
+                    }
+                }
+                else if (item.Action == "EditNonconformity" && historyLooksLikeJson)
                 {
                     try
                     {
@@ -384,7 +444,7 @@
                     }
                 }
                 <article>
-                    <strong>@(item.Action == "EditNonconformity" ? "ویرایش مشخصات عدم انطباق" : item.Action)</strong>
+                    <strong>@(item.Action == "EditNonconformity" ? "ویرایش مشخصات عدم انطباق" : isFiveWhyHistory ? "ثبت/ویرایش تحلیل 5WHY" : item.Action)</strong>
                     <span>@(item.ActorEmployee is null ? "سامانه" : item.ActorEmployee.FirstName + " " + item.ActorEmployee.LastName)</span>
                     <small>@PersianDateService.FormatDateTime(PersianDateService.ToTehran(item.CreatedAtUtc))</small>
                     @if (historyChanges.Count > 0)
@@ -401,7 +461,7 @@
                             }
                         </div>
                     }
-                    else if (!string.IsNullOrWhiteSpace(item.Comment))
+                    else if (!string.IsNullOrWhiteSpace(item.Comment) && !isFiveWhyHistory)
                     {
                         <p>@(historyLooksLikeJson ? "جزئیات تغییرات در قالب قدیمی ثبت شده است و متن خام آن نمایش داده نمی‌شود." : item.Comment)</p>
                     }

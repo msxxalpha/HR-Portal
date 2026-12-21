@@ -1,12 +1,29 @@
 @model QualityAuditNonconformityDetailsVm
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
-    ViewData["Title"] = "شرح عدم انطباق و درخواست اقدام اصلاحی";
+    ViewData["Title"] = ViewBag.IsAdministrativeEdit is bool editMode && editMode
+        ? "ویرایش عدم انطباق"
+        : "شرح عدم انطباق و درخواست اقدام اصلاحی";
+    var isAdministrativeEdit = ViewBag.IsAdministrativeEdit is bool edit && edit;
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
-    <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد ثبت عدم انطباق · مرحله ۲ از ۳</span><h1>شرح مغایرت و الزام مرجع</h1><p>@Model.Nonconformity.Process.Title · @Model.Nonconformity.OrganizationNode.Title · @Model.Nonconformity.Period.Title</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/CreateNonconformity">بازگشت به مرحله اول</a></section>
-    <div class="qa-stepper"><span class="done">۱. محدوده ممیزی</span><i></i><span class="active">۲. شرح عدم انطباق</span><i></i><span>۳. پیش‌نمایش و ثبت</span></div>
+    <section class="qa-page-head">
+        <div>
+            <span class="qa-eyebrow">@(isAdministrativeEdit ? "مدیریت سوابق ممیزی" : "ویزارد ثبت عدم انطباق · مرحله ۲ از ۳")</span>
+            <h1>@(isAdministrativeEdit ? "ویرایش مشخصات عدم انطباق" : "شرح مغایرت و الزام مرجع")</h1>
+            <p>@Model.Nonconformity.Process.Title · @Model.Nonconformity.OrganizationNode.Title · @Model.Nonconformity.Period.Title</p>
+        </div>
+        <a class="qa-btn qa-btn-outline" href="@(isAdministrativeEdit ? Url.Action("Details", "QualityAudits", new { id = Model.Nonconformity.Id }) : "/QualityAudits/CreateNonconformity")">@(isAdministrativeEdit ? "بازگشت به جزئیات" : "بازگشت به مرحله اول")</a>
+    </section>
+    @if (isAdministrativeEdit)
+    {
+        <div class="qa-alert qa-alert-info">تغییرات پس از ذخیره در تاریخچه عدم انطباق ثبت می‌شوند و مقادیر قبلی برای ممیزی قابل پیگیری باقی می‌مانند.</div>
+    }
+    else
+    {
+        <div class="qa-stepper"><span class="done">۱. محدوده ممیزی</span><i></i><span class="active">۲. شرح عدم انطباق</span><i></i><span>۳. پیش‌نمایش و ثبت</span></div>
+    }
     @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
     <section class="qa-card">
         <div class="qa-summary-grid">
@@ -53,7 +70,7 @@
                 <select id="qa-responsible" name="responsibleEmployeeId" required><option value="">انتخاب مسئول مغایرت</option>@foreach(var e in Model.ResponsibleEmployees){<option value="@e.Id" selected="@(Model.Nonconformity.ResponsibleEmployeeId==e.Id)">@e.FullName — @e.PositionTitle — @e.PersonnelNumber</option>}</select>
                 <small class="qa-muted">پس از ثبت نهایی، وظیفه ارجاع عدم انطباق به کارتابل این مسئول ارسال می‌شود.</small>
             </label>
-            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">ذخیره اطلاعات و مشاهده پیش‌نمایش</button></div>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">@(isAdministrativeEdit ? "ذخیره و ثبت سوابق تغییر" : "ذخیره اطلاعات و مشاهده پیش‌نمایش")</button></div>
         </form>
     </section>
 </div>

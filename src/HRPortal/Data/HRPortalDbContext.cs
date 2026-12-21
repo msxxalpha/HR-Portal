@@ -83,6 +83,8 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<QualityAuditWhy> QualityAuditWhys => Set<QualityAuditWhy>();
     public DbSet<QualityAuditAction> QualityAuditActions => Set<QualityAuditAction>();
     public DbSet<QualityAuditHistory> QualityAuditHistories => Set<QualityAuditHistory>();
+    public DbSet<QualityAuditReviewReason> QualityAuditReviewReasons => Set<QualityAuditReviewReason>();
+    public DbSet<QualityAuditReviewRound> QualityAuditReviewRounds => Set<QualityAuditReviewRound>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -881,6 +883,29 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.HasIndex(x => new { x.NonconformityId, x.CreatedAtUtc });
             e.HasOne(x => x.Nonconformity).WithMany().HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.ActorEmployee).WithMany().HasForeignKey(x => x.ActorEmployeeId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<QualityAuditReviewReason>(e =>
+        {
+            e.ToTable("QualityAuditReviewReasons");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => new { x.IsActive, x.SortOrder });
+        });
+        modelBuilder.Entity<QualityAuditReviewRound>(e =>
+        {
+            e.ToTable("QualityAuditReviewRounds");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.ReasonTitleSnapshot).HasMaxLength(200).IsRequired();
+            e.Property(x => x.SubmissionComment).HasMaxLength(2000);
+            e.Property(x => x.ReviewerComment).HasMaxLength(2000);
+            e.Property(x => x.SnapshotJson).HasColumnType("nvarchar(max)").IsRequired();
+            e.HasIndex(x => new { x.NonconformityId, x.RoundNumber }).IsUnique();
+            e.HasIndex(x => new { x.Status, x.SubmittedAtUtc });
+            e.HasOne(x => x.Nonconformity).WithMany(x => x.ReviewRounds).HasForeignKey(x => x.NonconformityId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.SubmittedByEmployee).WithMany().HasForeignKey(x => x.SubmittedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.ReviewedByEmployee).WithMany().HasForeignKey(x => x.ReviewedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Reason).WithMany(x => x.ReviewRounds).HasForeignKey(x => x.ReasonId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -165,7 +165,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         db.QualityAuditHistories.Add(new QualityAuditHistory
         {
             NonconformityId = nc.Id, ActorEmployeeId = actorId, Action = action,
-            FromStatus = from, ToStatus = to, Comment = comment?.Trim(),
+            FromStatus = from, ToStatus = to,
+            Comment = string.IsNullOrWhiteSpace(comment) ? null :
+                (comment.Trim().Length > 2000 ? comment.Trim()[..2000] : comment.Trim()),
             CreatedAtUtc = DateTime.UtcNow
         });
         await db.SaveChangesAsync();
@@ -1017,7 +1019,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             (requirementSource == "Standard" && !await db.QualityAuditReferences.AnyAsync(x => x.Id == referenceId && x.IsActive)))
         {
             TempData["Error"] = "مرجع الزام، منشا الزام، بند استاندارد یا شماره فصل، نوع مغایرت، شرح و مسئول مغایرت را بررسی کنید.";
-            return RedirectToAction(nameof(NonconformityDetails), new { id });
+            return draftOwner
+                ? RedirectToAction(nameof(NonconformityDetails), new { id })
+                : RedirectToAction(nameof(EditNonconformity), new { id });
         }
 
         nc.RequirementSource = requirementSource;
@@ -1342,6 +1346,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         };
         db.QualityAuditCauseNodes.Add(causeNode);
         await db.SaveChangesAsync();
+        await AddHistoryAsync(task.Nonconformity, ActorId, "Add6MCause",
+            task.Nonconformity.Status, task.Nonconformity.Status, causeNode.Title + " — " + causeNode.Description);
         await audit.WriteAsync("افزودن عامل درختواره 6M", "QualityAuditCauseNode", causeNode.Id.ToString(), causeNode.Title);
         return RedirectToAction(nameof(CauseTree), new { id, taskId });
     }
@@ -1362,6 +1368,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         }
         db.QualityAuditCauseNodes.Remove(node);
         await db.SaveChangesAsync();
+        await AddHistoryAsync(task.Nonconformity, ActorId, "Delete6MCause",
+            task.Nonconformity.Status, task.Nonconformity.Status, node.Title + " — " + node.Description);
         await audit.WriteAsync("حذف گره از درختواره 6M", "QualityAuditCauseNode", nodeId.ToString(), node.Title);
         return RedirectToAction(nameof(CauseTree), new { id, taskId });
     }
@@ -1391,7 +1399,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             TempData["Error"] = "برای تکمیل روش 5Why، هر پنج مرحله باید با شرح علت تکمیل شود.";
             return RedirectToAction(nameof(FiveWhy), new { id, taskId });
         }
-        var old = await db.QualityAuditWhys.Where(x => x.NonconformityId == id).ToListAsync();
+        var old = await db.QualityAuditWhys.Where(x => x.NonconformityId == id).OrderBy(x => x.WhyNumber).ToListAsync();
+        var previousWhys = System.Text.Json.JsonSerializer.Serialize(old.Select(x => new { x.WhyNumber, x.Explanation }));
         db.QualityAuditWhys.RemoveRange(old);
         for (var i = 0; i < 5; i++)
             db.QualityAuditWhys.Add(new QualityAuditWhy
@@ -1399,6 +1408,10 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
                 NonconformityId = id, WhyNumber = i + 1, Explanation = explanations[i].Trim()
             });
         await db.SaveChangesAsync();
+        var currentWhys = System.Text.Json.JsonSerializer.Serialize(explanations.Select((value, index) => new { WhyNumber = index + 1, Explanation = value.Trim() }));
+        var whyHistory = "قبل: " + previousWhys + " | بعد: " + currentWhys;
+        await AddHistoryAsync(task.Nonconformity, ActorId, "UpdateFiveWhy",
+            task.Nonconformity.Status, task.Nonconformity.Status, whyHistory);
         await audit.WriteAsync("ثبت تحلیل 5Why", "QualityAuditNonconformity", id.ToString(), "پنج علت ریشه‌ای ثبت شد");
         return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType = QualityAuditActionTypes.Reactive });
     }
@@ -1447,6 +1460,11 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         };
         db.QualityAuditActions.Add(action);
         await db.SaveChangesAsync();
+        await AddHistoryAsync(task.Nonconformity, ActorId, "AddRootCauseAction",
+            task.Nonconformity.Status, task.Nonconformity.Status,
+            (actionType == QualityAuditActionTypes.Reactive ? "اقدام واکنشی: " : "اقدام اصلاحی: ") +
+            action.Title + " — مسئول: " + assignedEmployeeId + " — مهلت: " +
+            PersianDateService.Format(action.StartDate) + " تا " + PersianDateService.Format(action.EndDate));
         await audit.WriteAsync("افزودن اقدام " + (actionType == QualityAuditActionTypes.Reactive ? "واکنشی" : "اصلاحی"),
             "QualityAuditAction", action.Id.ToString(), action.Title);
         return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType });
@@ -1588,7 +1606,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         await using var tx = await db.Database.BeginTransactionAsync();
         task.Status = "Completed";
         task.CompletedAtUtc = DateTime.UtcNow;
-        task.Comment = (comment ?? "").Trim();
+        var submissionComment = (comment ?? "").Trim();
+        task.Comment = submissionComment.Length > 1000 ? submissionComment[..1000] : submissionComment;
         nc.Status = QualityAuditNonconformityStatuses.AwaitingLeadReview;
         nc.PlanSubmittedAtUtc = DateTime.UtcNow;
 
@@ -1670,8 +1689,9 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         round.ReviewerComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
         task.Status = "Completed";
         task.CompletedAtUtc = DateTime.UtcNow;
-        task.Comment = (decision == "Approved" ? "تأیید سرممیز" : "عدم تأیید: " + reason!.Title) +
+        var taskDecisionComment = (decision == "Approved" ? "تأیید سرممیز" : "عدم تأیید: " + reason!.Title) +
             (string.IsNullOrWhiteSpace(comment) ? "" : " — " + comment.Trim());
+        task.Comment = taskDecisionComment.Length > 1000 ? taskDecisionComment[..1000] : taskDecisionComment;
 
         if (decision == "Approved")
         {

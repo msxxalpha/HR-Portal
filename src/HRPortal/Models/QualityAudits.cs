@@ -127,6 +127,10 @@ public class QualityAuditNonconformity
     public DateTime? SubmittedAtUtc { get; set; }
     public DateTime? DelegatedAtUtc { get; set; }
     public DateTime? PlanSubmittedAtUtc { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public int? DeletedByEmployeeId { get; set; }
+    [MaxLength(1000)] public string? DeletionReason { get; set; }
     public QualityAuditPeriod Period { get; set; } = null!;
     public QualityAuditProcess Process { get; set; } = null!;
     public OrganizationNode OrganizationNode { get; set; } = null!;
@@ -139,6 +143,7 @@ public class QualityAuditNonconformity
     public ICollection<QualityAuditCauseNode> CauseNodes { get; set; } = new List<QualityAuditCauseNode>();
     public ICollection<QualityAuditWhy> Whys { get; set; } = new List<QualityAuditWhy>();
     public ICollection<QualityAuditAction> Actions { get; set; } = new List<QualityAuditAction>();
+    public ICollection<QualityAuditReviewRound> ReviewRounds { get; set; } = new List<QualityAuditReviewRound>();
 }
 
 public class QualityAuditTask
@@ -198,6 +203,10 @@ public class QualityAuditAction
     public DateTime? ReviewedAtUtc { get; set; }
     public bool ExtensionUsed { get; set; }
     public DateTime? ExtendedEndDate { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public int? DeletedByEmployeeId { get; set; }
+    [MaxLength(1000)] public string? DeletionReason { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime EffectiveEndDate => ExtendedEndDate ?? EndDate;
     public QualityAuditNonconformity Nonconformity { get; set; } = null!;
@@ -217,6 +226,36 @@ public class QualityAuditHistory
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public QualityAuditNonconformity Nonconformity { get; set; } = null!;
     public Employee? ActorEmployee { get; set; }
+}
+
+public class QualityAuditReviewReason
+{
+    public int Id { get; set; }
+    [MaxLength(200)] public string Title { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public int SortOrder { get; set; }
+    public ICollection<QualityAuditReviewRound> ReviewRounds { get; set; } = new List<QualityAuditReviewRound>();
+}
+
+public class QualityAuditReviewRound
+{
+    public int Id { get; set; }
+    public int NonconformityId { get; set; }
+    public int RoundNumber { get; set; }
+    public int SubmittedByEmployeeId { get; set; }
+    public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
+    public int? ReviewedByEmployeeId { get; set; }
+    public DateTime? ReviewedAtUtc { get; set; }
+    [MaxLength(20)] public string Status { get; set; } = "Pending";
+    public int? ReasonId { get; set; }
+    [MaxLength(200)] public string ReasonTitleSnapshot { get; set; } = "";
+    [MaxLength(2000)] public string? SubmissionComment { get; set; }
+    [MaxLength(2000)] public string? ReviewerComment { get; set; }
+    public string SnapshotJson { get; set; } = "{}";
+    public QualityAuditNonconformity Nonconformity { get; set; } = null!;
+    public Employee SubmittedByEmployee { get; set; } = null!;
+    public Employee? ReviewedByEmployee { get; set; }
+    public QualityAuditReviewReason? Reason { get; set; }
 }
 
 public static class QualityAuditPeriodStatuses
@@ -241,6 +280,8 @@ public static class QualityAuditNonconformityStatuses
     public const string AwaitingRootCause = "AwaitingRootCause";
     public const string PlanSubmitted = "PlanSubmitted";
     public const string Open = "Open";
+    public const string AwaitingLeadReview = "AwaitingLeadReview";
+    public const string ReviewApproved = "ReviewApproved";
     public const string Closed = "Closed";
     public const string ManagementReview = "ManagementReview";
 
@@ -251,6 +292,8 @@ public static class QualityAuditNonconformityStatuses
         AwaitingRootCause => "در انتظار تحلیل علل و برنامه اقدام",
         PlanSubmitted => "تحلیل علل و برنامه اقدام ثبت‌شده",
         Open => "باز",
+        AwaitingLeadReview => "در انتظار بررسی سرممیز",
+        ReviewApproved => "بررسی و تأییدشده",
         Closed => "بسته‌شده",
         ManagementReview => "ارجاع به بازنگری مدیریت",
         _ => status
@@ -261,6 +304,7 @@ public static class QualityAuditTaskTypes
 {
     public const string ManagerReferral = "ManagerReferral";
     public const string RootCauseAnalysis = "RootCauseAnalysis";
+    public const string RootCauseReview = "RootCauseReview";
 }
 
 public static class QualityAuditActionTypes

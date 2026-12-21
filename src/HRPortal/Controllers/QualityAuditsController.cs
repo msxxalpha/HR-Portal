@@ -1392,6 +1392,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (nc is null) return NotFound();
         if (nc.Status != QualityAuditNonconformityStatuses.Draft || nc.SubmittedByEmployeeId != ActorId)
             return Forbid();
+        ViewBag.ExampleTitles = await LoadNonconformityExampleTitlesAsync(id);
+        ViewBag.Attachments = await LoadNonconformityAttachmentsAsync(id);
         return View(nc);
     }
 
@@ -1473,6 +1475,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         ViewBag.BackToListUrl = string.Equals(returnTo, "Reports", StringComparison.OrdinalIgnoreCase)
             ? (Url.Action(nameof(Reports)) ?? "/QualityAudits/Reports")
             : (Url.Action(nameof(Nonconformities)) ?? "/QualityAudits/Nonconformities");
+        ViewBag.ExampleTitles = await LoadNonconformityExampleTitlesAsync(id);
+        ViewBag.Attachments = await LoadNonconformityAttachmentsAsync(id);
         ViewBag.History = await db.QualityAuditHistories.AsNoTracking().Include(x => x.ActorEmployee)
             .Where(x => x.NonconformityId == id).OrderBy(x => x.CreatedAtUtc).ToListAsync();
         ViewBag.CauseNodes = await db.QualityAuditCauseNodes.AsNoTracking()
@@ -1495,6 +1499,33 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .Where(x => x.NonconformityId == id).OrderByDescending(x => x.RoundNumber).ToListAsync();
         ViewBag.TodayIran = MonthlyPerformanceService.NowIran().Date;
         return View(nc);
+    }
+
+    [HttpGet, Authorize(Policy = "Workflow.Inbox")]
+    public async Task<IActionResult> DownloadNonconformityAttachment(int id)
+    {
+        var attachment = await db.QualityAuditAttachments.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (attachment is null) return NotFound();
+
+        var nc = await db.QualityAuditNonconformities.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == attachment.NonconformityId);
+        if (nc is null) return NotFound();
+
+        var actor = ActorId;
+        var canManageRecords = await CanManageNonconformityAsync(nc.Id);
+        if (nc.IsDeleted && !canManageRecords) return NotFound();
+        var allowed = IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage") ||
+            User.HasClaim("Permission", "QualityAudits.Reports") ||
+            (actor.HasValue && (nc.SubmittedByEmployeeId == actor || nc.ResponsibleEmployeeId == actor ||
+             nc.DelegatedToEmployeeId == actor ||
+             await db.QualityAuditTasks.AnyAsync(x => x.NonconformityId == nc.Id && x.AssignedEmployeeId == actor) ||
+             await IsLeadAuditorForNonconformityAsync(nc.Id, actor.Value) ||
+             await db.QualityAuditProcessAssignments.AnyAsync(a => a.PeriodId == nc.PeriodId &&
+                 a.ProcessId == nc.ProcessId && a.Auditors.Any(m => m.PeriodMember.EmployeeId == actor.Value))));
+        if (!allowed) return Forbid();
+
+        return File(attachment.FileContent, "application/octet-stream", attachment.OriginalFileName);
     }
 
     private async Task<QualityAuditNonconformity?> LoadNonconformityDetailsAsync(int id) =>

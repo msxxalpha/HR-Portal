@@ -1,8 +1,11 @@
+@using System.Text.Json
 @model QualityAuditNonconformity
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "جزئیات عدم انطباق";
     var history = ViewBag.History as List<QualityAuditHistory> ?? [];
+    var exampleTitles = ViewBag.ExampleTitles as List<string> ?? [];
+    var attachments = ViewBag.Attachments as List<QualityAuditAttachmentInfo> ?? [];
     var causes = ViewBag.CauseNodes as List<QualityAuditCauseNode> ?? [];
     var whys = ViewBag.Whys as List<QualityAuditWhy> ?? [];
     var actions = ViewBag.Actions as List<QualityAuditAction> ?? [];
@@ -16,6 +19,39 @@
     var canDoEffectivenessReview = !isDeleted &&
         (Model.Status == QualityAuditNonconformityStatuses.ReviewApproved ||
          Model.Status == QualityAuditNonconformityStatuses.Open);
+
+    string HistoryLabel(string key) => key switch
+    {
+        "RequirementSource" => "منشأ الزام",
+        "ReferenceId" => "شناسه مرجع استاندارد",
+        "ClauseId" => "شناسه بند استاندارد",
+        "ExternalRequirementReference" => "مرجع خارجی الزام",
+        "Severity" => "نوع مغایرت",
+        "Description" => "شرح عدم انطباق",
+        "IsNew" => "مغایرت جدید",
+        "IsRepeat" => "مغایرت تکراری",
+        "PotentialOtherProducts" => "احتمال وقوع در سایر محصولات",
+        "PotentialOtherProcesses" => "احتمال وقوع در سایر فرایندها",
+        "ResponsibleEmployeeId" => "شناسه کارمند مسئول",
+        _ => key
+    };
+
+    string HistoryValue(string key, JsonElement value)
+    {
+        var text = value.ValueKind switch
+        {
+            JsonValueKind.String => value.GetString() ?? "",
+            JsonValueKind.True => "بله",
+            JsonValueKind.False => "خیر",
+            JsonValueKind.Null or JsonValueKind.Undefined => "—",
+            _ => value.ToString()
+        };
+        if (key == "RequirementSource")
+            return text switch { "Standard" => "استاندارد", "Customer" => "مشتری", "Organization" => "سازمان", _ => text };
+        if (key == "Severity")
+            return text switch { "Major" => "اساسی", "Minor" => "جزئی", _ => text };
+        return string.IsNullOrWhiteSpace(text) ? "—" : text;
+    }
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -81,6 +117,39 @@
             <span class="qa-flag">سایر محصولات: @(Model.PotentialOtherProducts ? "احتمال دارد" : "خیر")</span>
             <span class="qa-flag">سایر فرایندها: @(Model.PotentialOtherProcesses ? "احتمال دارد" : "خیر")</span>
         </div>
+    </section>
+
+    @if (exampleTitles.Count > 0)
+    {
+        <section class="qa-card">
+            <h2>مصادیق عدم انطباق</h2>
+            <ol>
+                @foreach (var title in exampleTitles)
+                {
+                    <li>@title</li>
+                }
+            </ol>
+        </section>
+    }
+
+    <section class="qa-card">
+        <h2>پیوست‌های عدم انطباق</h2>
+        @if (attachments.Count == 0)
+        {
+            <p class="qa-muted">برای این عدم انطباق فایلی پیوست نشده است.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var attachment in attachments)
+                {
+                    <li>
+                        <a asp-action="DownloadNonconformityAttachment" asp-route-id="@attachment.Id">@attachment.OriginalFileName</a>
+                        <small class="qa-muted">(@((attachment.FileSize / 1024.0).ToString("N0")) KB · @PersianDateService.FormatDateTime(PersianDateService.ToTehran(attachment.UploadedAtUtc)))</small>
+                    </li>
+                }
+            </ul>
+        }
     </section>
 
     <section class="qa-card">
@@ -288,11 +357,54 @@
         <div class="qa-timeline">
             @foreach (var item in history)
             {
+                var historyChanges = new List<(string Label, string Before, string After)>();
+                var historyLooksLikeJson = !string.IsNullOrWhiteSpace(item.Comment) && item.Comment.TrimStart().StartsWith("{");
+                if (item.Action == "EditNonconformity" && historyLooksLikeJson)
+                {
+                    try
+                    {
+                        using var historyDocument = JsonDocument.Parse(item.Comment!);
+                        var root = historyDocument.RootElement;
+                        if (root.TryGetProperty("Before", out var beforeValues) &&
+                            root.TryGetProperty("After", out var afterValues))
+                        {
+                            foreach (var beforeValue in beforeValues.EnumerateObject())
+                            {
+                                if (!afterValues.TryGetProperty(beforeValue.Name, out var afterValue)) continue;
+                                var beforeText = HistoryValue(beforeValue.Name, beforeValue.Value);
+                                var afterText = HistoryValue(beforeValue.Name, afterValue);
+                                if (!string.Equals(beforeText, afterText, StringComparison.Ordinal))
+                                    historyChanges.Add((HistoryLabel(beforeValue.Name), beforeText, afterText));
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Older rows may contain truncated JSON. Do not expose the raw serialization to users.
+                    }
+                }
                 <article>
-                    <strong>@item.Action</strong>
+                    <strong>@(item.Action == "EditNonconformity" ? "ویرایش مشخصات عدم انطباق" : item.Action)</strong>
                     <span>@(item.ActorEmployee is null ? "سامانه" : item.ActorEmployee.FirstName + " " + item.ActorEmployee.LastName)</span>
                     <small>@PersianDateService.FormatDateTime(PersianDateService.ToTehran(item.CreatedAtUtc))</small>
-                    <p>@item.Comment</p>
+                    @if (historyChanges.Count > 0)
+                    {
+                        <div class="qa-history-diff">
+                            <strong>تغییرات ثبت‌شده</strong>
+                            @foreach (var change in historyChanges)
+                            {
+                                <div class="qa-history-diff-row">
+                                    <b>@change.Label</b>
+                                    <span>مقدار قبلی: @change.Before</span>
+                                    <span>مقدار جدید: @change.After</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(item.Comment))
+                    {
+                        <p>@(historyLooksLikeJson ? "جزئیات تغییرات در قالب قدیمی ثبت شده است و متن خام آن نمایش داده نمی‌شود." : item.Comment)</p>
+                    }
                 </article>
             }
         </div>

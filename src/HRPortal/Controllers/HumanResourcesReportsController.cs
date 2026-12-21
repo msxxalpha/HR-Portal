@@ -77,18 +77,38 @@ public class HumanResourcesReportsController(HRPortalDbContext db) : Controller
             .ToListAsync(cancellationToken);
 
         var revisionGroups = assignmentSnapshots
-            .GroupBy(x => x.RevisionId)
+            .GroupBy(x => x.SnapshotBatchId)
             .Select(group => new
             {
-                RevisionId = group.Key,
-                Revision = group.First(),
+                BatchId = group.Key,
+                RevisionId = group.First().RevisionId,
+                Revision = group.OrderBy(x => x.CapturedAtUtc).First(),
+                CapturedAtUtc = group.Max(x => x.CapturedAtUtc),
+                SnapshotRows = group.ToList(),
                 Assignments = group.Where(x => x.EmployeeId.HasValue &&
                     !string.IsNullOrWhiteSpace(x.PositionCode)).ToList()
             })
             .OrderBy(x => x.Revision.EffectiveDate)
-            .ThenBy(x => x.Revision.FinalizedAtSnapshot)
+            .ThenBy(x => x.CapturedAtUtc)
             .ThenBy(x => x.RevisionId)
             .ToList();
+
+        var latestStatus = revisionGroups
+            .Where(x => !to.HasValue || x.Revision.EffectiveDate.Date <= to.Value)
+            .LastOrDefault();
+        if (latestStatus is not null)
+        {
+            var positionRows = latestStatus.SnapshotRows
+                .Where(x => !string.IsNullOrWhiteSpace(x.PositionCode)).ToList();
+            model.StatusAsOf = latestStatus.Revision.EffectiveDate;
+            model.TotalActivePositions = positionRows.Select(x => x.PositionCode)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            model.OccupiedPositions = positionRows.Where(x => x.EmployeeId.HasValue)
+                .Select(x => x.PositionCode).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            model.VacantPositions = Math.Max(0, model.TotalActivePositions - model.OccupiedPositions);
+            model.AssignedEmployees = positionRows.Where(x => x.EmployeeId.HasValue)
+                .Select(x => x.EmployeeId!.Value).Distinct().Count();
+        }
 
         if (revisionGroups.Count == 0)
         {

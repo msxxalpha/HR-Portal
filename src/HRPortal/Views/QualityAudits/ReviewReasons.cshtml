@@ -1,0 +1,65 @@
+@model List<QualityAuditReviewReason>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "دلایل عدم تأیید تحلیل ممیزی";
+}
+<link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
+<div class="qa">
+    <section class="qa-page-head">
+        <div><span class="qa-eyebrow">تنظیمات ماژول ممیزی</span><h1>دلایل عدم تأیید تحلیل و برنامه اقدام</h1><p>فهرست قابل تنظیم دلایلی که سرممیز هنگام بازگرداندن بسته برای اصلاح انتخاب می‌کند.</p></div>
+        <a class="qa-btn qa-btn-outline" href="/QualityAudits/Periods">بازگشت به دوره‌های ممیزی</a>
+    </section>
+    @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
+    <section class="qa-card">
+        <h2>افزودن دلیل جدید</h2>
+        <form asp-action="SaveReviewReason" method="post" class="qa-form-grid">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="0" />
+            <label class="qa-field-wide">عنوان دلیل *
+                <input name="title" maxlength="200" required placeholder="عنوان علت عدم تأیید" />
+            </label>
+            <label>ترتیب نمایش<input type="number" name="sortOrder" value="50" /></label>
+            <div class="qa-actions qa-field-wide"><button class="qa-btn qa-btn-primary">افزودن به فهرست دلایل</button></div>
+        </form>
+    </section>
+    <section class="qa-card">
+        <div class="qa-section-head"><h2>فهرست دلایل</h2><span class="qa-chip">@Model.Count مورد</span></div>
+        <div class="qa-table-tools"><input class="qa-search" type="search" placeholder="جست‌وجو در دلایل..." /><select class="qa-page-size"><option>10</option><option selected>25</option><option>50</option></select></div>
+        <div class="qa-table-wrap">
+            <table class="qa-table" data-qa-grid data-page-size="25">
+                <thead><tr><th>عنوان</th><th>ترتیب</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model)
+                {
+                    <tr>
+                        <td colspan="3">
+                            <form asp-action="SaveReviewReason" method="post" class="qa-inline-reason-form">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@item.Id" />
+                                <input name="title" value="@item.Title" maxlength="200" required />
+                                <input name="sortOrder" type="number" value="@item.SortOrder" />
+                                <span>@(item.IsActive ? "فعال" : "غیرفعال")</span>
+                                <button class="qa-btn qa-btn-small qa-btn-outline">ذخیره تغییرات</button>
+                            </form>
+                        </td>
+                        <td>
+                            @if (item.IsActive)
+                            {
+                                <form asp-action="DeactivateReviewReason" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@item.Id" />
+                                    <button class="qa-btn qa-btn-small qa-btn-danger" onclick="return confirm('این دلیل غیرفعال شود؟ سوابق قبلی حفظ خواهند شد.')">غیرفعال‌سازی</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="4" class="qa-empty">هنوز دلیلی ثبت نشده است.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+        <div class="qa-grid-footer"></div>
+    </section>
+</div>
+<script src="~/js/quality-audits.js" asp-append-version="true"></script>

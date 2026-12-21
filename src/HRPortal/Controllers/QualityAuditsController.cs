@@ -996,7 +996,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (!draftOwner && !await CanManageNonconformityAsync(id)) return Forbid();
         if (nc.IsDeleted) return Forbid();
 
-        var requiresPackageReReview = nc.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        var requiresPackageReReview = nc.Status is QualityAuditNonconformityStatuses.ReviewApproved or
+            QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview;
         if (requiresPackageReReview && !ActorId.HasValue)
         {
             TempData["Error"] = "برای تغییر بسته تأییدشده و ارسال مجدد آن به سرممیز، حساب کاربری باید به یک کارمند متصل باشد.";
@@ -1506,10 +1507,10 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var item = await db.QualityAuditActions.Include(x => x.Nonconformity)
             .FirstOrDefaultAsync(x => x.Id == actionId && x.NonconformityId == id && !x.IsDeleted);
         if (item is null) return NotFound();
-        if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.AwaitingLeadReview or
-            QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
+        if (item.Nonconformity.Status == QualityAuditNonconformityStatuses.AwaitingLeadReview)
             return Forbid();
-        var wasPackageApproved = item.Nonconformity.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        var wasPackageApproved = item.Nonconformity.Status is QualityAuditNonconformityStatuses.ReviewApproved or
+            QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview;
         if (wasPackageApproved && (!ActorId.HasValue ||
             !await db.QualityAuditPeriodMembers.AnyAsync(x => x.PeriodId == item.Nonconformity.PeriodId &&
                 x.IsLeadAuditor && x.EmployeeId.HasValue)))
@@ -1586,8 +1587,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var item = await db.QualityAuditActions.Include(x => x.Nonconformity).FirstOrDefaultAsync(x =>
             x.Id == actionId && x.NonconformityId == id && x.ActionType == actionType && !x.IsDeleted);
         if (item is null) return NotFound();
-        if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.AwaitingLeadReview or
-            QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
+        if (item.Nonconformity.Status == QualityAuditNonconformityStatuses.AwaitingLeadReview)
             return Forbid();
         if (await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id &&
             x.ActionType == item.ActionType && !x.IsDeleted) <= 1)
@@ -1596,7 +1596,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             return taskId.HasValue ? RedirectToAction(nameof(RootCauseActions), new { id, taskId = taskId.Value, actionType }) :
                 RedirectToAction(nameof(Details), new { id });
         }
-        var wasPackageApproved = item.Nonconformity.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        var wasPackageApproved = item.Nonconformity.Status is QualityAuditNonconformityStatuses.ReviewApproved or
+            QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview;
         if (wasPackageApproved && (!ActorId.HasValue ||
             !await db.QualityAuditPeriodMembers.AnyAsync(x => x.PeriodId == item.Nonconformity.PeriodId &&
                 x.IsLeadAuditor && x.EmployeeId.HasValue)))

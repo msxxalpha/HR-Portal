@@ -996,6 +996,19 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (!draftOwner && !await CanManageNonconformityAsync(id)) return Forbid();
         if (nc.IsDeleted) return Forbid();
 
+        var requiresPackageReReview = nc.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        if (requiresPackageReReview && !ActorId.HasValue)
+        {
+            TempData["Error"] = "برای تغییر بسته تأییدشده و ارسال مجدد آن به سرممیز، حساب کاربری باید به یک کارمند متصل باشد.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (requiresPackageReReview && !await db.QualityAuditPeriodMembers.AnyAsync(x =>
+            x.PeriodId == nc.PeriodId && x.IsLeadAuditor && x.EmployeeId.HasValue))
+        {
+            TempData["Error"] = "برای این دوره سرممیز فعال و قابل ارجاع در کارتابل تعریف نشده است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         var before = new
         {
             nc.RequirementSource, nc.ReferenceId, nc.ClauseId, nc.ExternalRequirementReference,
@@ -1049,6 +1062,12 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var changeJson = System.Text.Json.JsonSerializer.Serialize(new { Before = before, After = after });
         if (changeJson.Length > 1950) changeJson = changeJson[..1950];
         await AddHistoryAsync(nc, ActorId, "EditNonconformity", nc.Status, nc.Status, changeJson);
+        if (requiresPackageReReview &&
+            !await ReopenRootCauseReviewAsync(nc, ActorId!.Value, "ویرایش مشخصات عدم انطباق توسط مدیر/سرممیز؛ بررسی مجدد بسته اقدام"))
+        {
+            TempData["Error"] = "اطلاعات ویرایش شد، اما ایجاد وظیفه بررسی مجدد ممکن نشد. سرممیز دوره را بررسی کنید.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         await audit.WriteAsync("ویرایش مشخصات عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
         TempData["Success"] = "اطلاعات عدم انطباق با ثبت سابقه تغییرات ذخیره شد.";
         return draftOwner
@@ -1490,6 +1509,21 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.AwaitingLeadReview or
             QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
             return Forbid();
+        var wasPackageApproved = item.Nonconformity.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        if (wasPackageApproved && (!ActorId.HasValue ||
+            !await db.QualityAuditPeriodMembers.AnyAsync(x => x.PeriodId == item.Nonconformity.PeriodId &&
+                x.IsLeadAuditor && x.EmployeeId.HasValue)))
+        {
+            TempData["Error"] = "برای ویرایش بسته تأییدشده، حساب کاربری متصل به کارمند و سرممیز فعال دوره لازم است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (item.ActionType != actionType &&
+            await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id &&
+                x.ActionType == item.ActionType && !x.IsDeleted) <= 1)
+        {
+            TempData["Error"] = "برای هر یک از دو نوع اقدام، حداقل یک ردیف فعال باید باقی بماند.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         if (string.IsNullOrWhiteSpace(title) ||
             !PersianDateService.TryParse(startDateJalali, out var start) ||
             !PersianDateService.TryParse(endDateJalali, out var end) || end.Date < start.Date ||
@@ -1516,6 +1550,13 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         item.ExtensionUsed = false;
         item.ExtendedEndDate = null;
         await db.SaveChangesAsync();
+        if (wasPackageApproved &&
+            !await ReopenRootCauseReviewAsync(item.Nonconformity, ActorId!.Value,
+                "ویرایش اقدام پس از تأیید بسته؛ ارسال نسخه اصلاح‌شده برای بررسی مجدد سرممیز"))
+        {
+            TempData["Error"] = "اقدام ذخیره شد، اما وظیفه بررسی مجدد ساخته نشد. وضعیت دوره و سرممیز را بررسی کنید.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         var after = System.Text.Json.JsonSerializer.Serialize(new
         {
             item.ActionType, item.Title, item.Description, item.StartDate, item.EndDate, item.AssignedEmployeeId
@@ -1548,11 +1589,33 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.AwaitingLeadReview or
             QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
             return Forbid();
+        if (await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id &&
+            x.ActionType == item.ActionType && !x.IsDeleted) <= 1)
+        {
+            TempData["Error"] = "حذف آخرین اقدام فعال از یک نوع مجاز نیست؛ برای حفظ کامل بودن بسته، ابتدا اقدام جایگزین ثبت کنید.";
+            return taskId.HasValue ? RedirectToAction(nameof(RootCauseActions), new { id, taskId = taskId.Value, actionType }) :
+                RedirectToAction(nameof(Details), new { id });
+        }
+        var wasPackageApproved = item.Nonconformity.Status == QualityAuditNonconformityStatuses.ReviewApproved;
+        if (wasPackageApproved && (!ActorId.HasValue ||
+            !await db.QualityAuditPeriodMembers.AnyAsync(x => x.PeriodId == item.Nonconformity.PeriodId &&
+                x.IsLeadAuditor && x.EmployeeId.HasValue)))
+        {
+            TempData["Error"] = "برای حذف اقدام از بسته تأییدشده، حساب کاربری متصل به کارمند و سرممیز فعال دوره لازم است.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         item.IsDeleted = true;
         item.DeletedAtUtc = DateTime.UtcNow;
         item.DeletedByEmployeeId = ActorId;
         item.DeletionReason = string.IsNullOrWhiteSpace(reason) ? "حذف نرم توسط مدیر/سرممیز یا کاربر مسئول اصلاح" : reason.Trim();
         await db.SaveChangesAsync();
+        if (wasPackageApproved &&
+            !await ReopenRootCauseReviewAsync(item.Nonconformity, ActorId!.Value,
+                "حذف اقدام از بسته تأییدشده؛ ارسال نسخه اصلاح‌شده برای بررسی مجدد سرممیز"))
+        {
+            TempData["Error"] = "اقدام از برنامه جاری خارج شد، اما وظیفه بررسی مجدد ساخته نشد. وضعیت دوره و سرممیز را بررسی کنید.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         await AddHistoryAsync(item.Nonconformity, ActorId, "SoftDeleteCorrectiveAction",
             item.ReviewStatus, "Deleted", item.Title + " — " + item.DeletionReason);
         await audit.WriteAsync("حذف نرم اقدام برنامه ممیزی با حفظ سوابق", "QualityAuditAction", actionId.ToString(), item.Title);
@@ -1795,6 +1858,28 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         if (IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage")) return true;
         return ActorId.HasValue && await IsLeadAuditorForNonconformityAsync(id, ActorId.Value);
+    }
+
+    private async Task<bool> ReopenRootCauseReviewAsync(QualityAuditNonconformity nc,
+        int actorEmployeeId, string? reason)
+    {
+        if (!await db.QualityAuditPeriodMembers.AnyAsync(x =>
+            x.PeriodId == nc.PeriodId && x.IsLeadAuditor && x.EmployeeId.HasValue))
+            return false;
+
+        var previousStatus = nc.Status;
+        nc.Status = QualityAuditNonconformityStatuses.AwaitingLeadReview;
+        await db.SaveChangesAsync();
+        if (!await CreateRootCauseReviewRoundAsync(nc, actorEmployeeId, reason))
+        {
+            nc.Status = previousStatus;
+            await db.SaveChangesAsync();
+            return false;
+        }
+
+        await AddHistoryAsync(nc, actorEmployeeId, "ReopenRootCauseReview",
+            previousStatus, nc.Status, reason ?? "نسخه تأییدشده تغییر کرد و برای بررسی مجدد ارسال شد.");
+        return true;
     }
 
     private async Task<bool> CreateRootCauseReviewRoundAsync(QualityAuditNonconformity nc,

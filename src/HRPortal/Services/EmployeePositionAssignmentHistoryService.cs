@@ -21,6 +21,64 @@ public static class EmployeePositionAssignmentHistoryService
 
         foreach (var revisionId in revisionIds)
             await CaptureRevisionAsync(db, revisionId);
+        await BackfillReconstructedEventsAsync(db);
+    }
+
+    private static async Task BackfillReconstructedEventsAsync(HRPortalDbContext db)
+    {
+        var revisions = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .GroupBy(x => x.RevisionId)
+            .Select(g => new { RevisionId = g.Key, BatchId = g.OrderByDescending(x => x.CapturedAtUtc).Select(x => x.SnapshotBatchId).FirstOrDefault(),
+                CapturedAt = g.Max(x => x.CapturedAtUtc), EffectiveDate = g.Max(x => x.EffectiveDate),
+                FinalizedAt = g.Max(x => x.FinalizedAtSnapshot), Code = g.Max(x => x.RevisionCodeSnapshot), Title = g.Max(x => x.RevisionTitleSnapshot) })
+            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAt).ThenBy(x => x.RevisionId).ToListAsync();
+
+        Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> previous = new();
+        var reconstructed = new List<EmployeePositionAssignmentEvent>();
+        foreach (var revision in revisions)
+        {
+            var alreadyRecorded = await db.EmployeePositionAssignmentEvents.AnyAsync(x => x.RevisionId == revision.RevisionId);
+            var rows = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+                .Where(x => x.SnapshotBatchId == revision.BatchId && x.EmployeeId.HasValue && x.PositionCode != "")
+                .ToListAsync();
+            var current = rows.GroupBy(x => x.EmployeeId!.Value).ToDictionary(g => g.Key,
+                g => g.ToDictionary(x => x.PositionCode, StringComparer.OrdinalIgnoreCase));
+            if (!alreadyRecorded)
+            {
+                foreach (var employeeId in previous.Keys.Union(current.Keys).Distinct())
+                {
+                    var oldPositions = previous.GetValueOrDefault(employeeId) ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+                    var newPositions = current.GetValueOrDefault(employeeId) ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+                    var removed = oldPositions.Where(x => !newPositions.ContainsKey(x.Key)).Select(x => x.Value).OrderBy(x => x.PositionCode).ToList();
+                    var added = newPositions.Where(x => !oldPositions.ContainsKey(x.Key)).Select(x => x.Value).OrderBy(x => x.PositionCode).ToList();
+                    var person = newPositions.Values.FirstOrDefault() ?? oldPositions.Values.FirstOrDefault();
+                    if (person is null) continue;
+                    void Add(string type, EmployeePositionAssignmentSnapshot? from, EmployeePositionAssignmentSnapshot? to)
+                    {
+                        reconstructed.Add(new EmployeePositionAssignmentEvent {
+                            RevisionId = revision.RevisionId, RevisionCodeSnapshot = revision.Code ?? "",
+                            RevisionTitleSnapshot = revision.Title ?? "", EffectiveDate = revision.EffectiveDate,
+                            // CapturedAt is only a reconstruction anchor, not proof of the real change time.
+                            OccurredAtUtc = revision.CapturedAt, EmployeeId = employeeId,
+                            PersonnelNumberSnapshot = person.PersonnelNumberSnapshot, EmployeeNameSnapshot = person.EmployeeNameSnapshot,
+                            EventType = type, FromPositionCode = from?.PositionCode ?? "", FromPositionTitle = from?.PositionTitle ?? "",
+                            ToPositionCode = to?.PositionCode ?? "", ToPositionTitle = to?.PositionTitle ?? "",
+                            RankTypeSnapshot = to?.RankType ?? from?.RankType ?? "", ActorUserName = "", IsReconstructed = true
+                        });
+                    }
+                    var paired = Math.Min(removed.Count, added.Count);
+                    for (var i = 0; i < paired; i++) Add("Transfer", removed[i], added[i]);
+                    for (var i = paired; i < added.Count; i++) Add("Assigned", null, added[i]);
+                    for (var i = paired; i < removed.Count; i++) Add("Unassigned", removed[i], null);
+                }
+            }
+            previous = current;
+        }
+        if (reconstructed.Count > 0)
+        {
+            db.EmployeePositionAssignmentEvents.AddRange(reconstructed);
+            await db.SaveChangesAsync();
+        }
     }
 
     public static async Task CaptureAssignmentEventsAsync(HRPortalDbContext db, int revisionId, string? actorUserName)

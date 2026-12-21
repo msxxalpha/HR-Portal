@@ -93,7 +93,7 @@
     {
         <div class="alert warning">تاریخ واردشده معتبر نیست؛ فرمت تاریخ شمسی و ترتیب بازه را بررسی کنید.</div>
     }
-    <div class="hr-history-method-note">مبنای تاریخچه، رویدادهای قطعی ثبت‌شده هنگام نهایی‌سازی نسخه ساختار است؛ کپی انتساب کارکنان در زمان ایجاد بازنگری، رویداد محسوب نمی‌شود. تاریخ و ساعت رویداد از زمان ثبت واقعی گرفته می‌شود. سوابق نسخه‌های قدیمی پیش از فعال‌شدن این قابلیت به‌عنوان رویداد قطعی بازسازی نمی‌شوند و ممکن است در تاریخچه جدید دیده نشوند. کد گره، شناسه تطبیق جایگاه بین نسخه‌ها است.</div>
+    <div class="hr-history-method-note">مبنای تاریخچه، رویدادهای قطعی ثبت‌شده هنگام نهایی‌سازی نسخه ساختار است؛ کپی انتساب کارکنان در زمان ایجاد بازنگری، رویداد محسوب نمی‌شود. تاریخ و ساعت رویداد از زمان ثبت واقعی گرفته می‌شود. سوابق نسخه‌های قدیمی در صورت امکان از مقایسه Snapshotها بازسازی می‌شوند و با برچسب «بازسازی‌شده» مشخص هستند؛ زمان واقعی تغییر در آن‌ها قابل اثبات نیست. کد گره، شناسه تطبیق جایگاه بین نسخه‌ها است.</div>
 </section>
 
 <section class="card hr-history-table-card">
@@ -130,13 +130,16 @@
                     @foreach (var row in Model.Rows)
                     {
                         <tr data-employee-search="@($"{row.EmployeeName} {row.PersonnelNumber}".ToLowerInvariant())" data-change-type="@row.ChangeType">
-                            <td class="hr-history-date">@HRPortal.Services.PersianDateService.Format(row.OccurredAtUtc.ToLocalTime()) <div class="muted">@row.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss")</div></td>
+                            <td class="hr-history-date">
+                                @if (row.IsReconstructed) { @HRPortal.Services.PersianDateService.Format(row.EffectiveDate) <div class="muted">زمان دقیق قابل استنتاج نیست</div> }
+                                else { @HRPortal.Services.PersianDateService.Format(row.OccurredAtUtc.ToLocalTime()) <div class="muted">@row.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss")</div> }
+                            </td>
                             <td><strong>@row.EmployeeName</strong><div class="muted">شماره پرسنلی: @row.PersonnelNumber</div></td>
                             <td><span class="hr-history-change hr-history-change-@row.ChangeType.ToLowerInvariant()">@changeTitle(row.ChangeType)</span></td>
                             <td>@(string.IsNullOrWhiteSpace(row.FromPositionTitle) ? "—" : row.FromPositionTitle)<div class="muted">@(string.IsNullOrWhiteSpace(row.FromPositionCode) ? "" : row.FromPositionCode)</div></td>
                             <td>@(string.IsNullOrWhiteSpace(row.ToPositionTitle) ? "—" : row.ToPositionTitle)<div class="muted">@(string.IsNullOrWhiteSpace(row.ToPositionCode) ? "" : row.ToPositionCode)</div></td>
                             <td>@(string.IsNullOrWhiteSpace(row.RankType) ? "—" : row.RankType)</td>
-                            <td>@(string.IsNullOrWhiteSpace(row.ActorUserName) ? "سامانه" : row.ActorUserName)</td>
+                            <td>@(row.IsReconstructed ? "بازسازی‌شده از نسخه" : string.IsNullOrWhiteSpace(row.ActorUserName) ? "سامانه" : row.ActorUserName)</td>
                             <td><strong>@row.RevisionTitle</strong><div class="muted">@row.RevisionCode</div></td>
                         </tr>
                     }

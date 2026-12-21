@@ -40,7 +40,7 @@ public static class EmployeePositionAssignmentHistoryService
         var existingEvents = await db.EmployeePositionAssignmentEvents.AsNoTracking().ToListAsync();
         var pending = new List<EmployeePositionAssignmentEvent>();
         Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> previous =
-            new(StringComparer.Ordinal);
+            new();
 
         foreach (var batch in batches)
         {

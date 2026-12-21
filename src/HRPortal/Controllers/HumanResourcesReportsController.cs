@@ -22,7 +22,7 @@ public class HumanResourcesReportsController(HRPortalDbContext db) : Controller
    .Select(x=>new{x.Id,x.PersonnelNumber,FullName=x.FirstName+" "+x.LastName}).ToListAsync(cancellationToken);
   model.EmployeeOptions=employees.Select(x=>new EmployeePositionHistoryEmployeeOption{Id=x.Id,PersonnelNumber=x.PersonnelNumber,FullName=x.FullName}).ToList();
   var active=await db.OrganizationStructureRevisions.AsNoTracking().Where(x=>x.IsFinalized&&x.EffectiveDate<=DateTime.Today)
-   .OrderByDescending(x=>x.EffectiveDate).ThenByDescending(x=>x.FinalizedAt).ThenByDescending(x=>x.Id).FirstOrDefaultAsync(cancellationToken);
+   .OrderByDescending(x=>x.EffectiveDate).ThenByDescending(x=>x.FinalizedAt).ThenByDescending(x=>x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
   if(active==null)ViewBag.NoFinalizedStructure=true;
   else
   {

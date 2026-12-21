@@ -109,16 +109,39 @@ public static class EmployeePositionAssignmentHistoryService
             });
         }
 
-        // Keep a marker row for revisions with no assigned positions. It allows
-        // the report to detect removals made by an otherwise empty structure.
+        // Preserve vacant active positions in every snapshot so occupancy
+        // metrics are based on the actual structure, not only occupied rows.
+        foreach (var node in nodes.Where(node => !assignments.Any(a =>
+                     string.Equals(a.Code, node.Code, StringComparison.OrdinalIgnoreCase))))
+        {
+            rows.Add(new EmployeePositionAssignmentSnapshot
+            {
+                RevisionId = revision.Id,
+                SnapshotBatchId = batchId,
+                RevisionCodeSnapshot = revision.RevisionCode,
+                RevisionTitleSnapshot = revision.Title,
+                EffectiveDate = effectiveDate,
+                FinalizedAtSnapshot = revision.FinalizedAt,
+                EmployeeId = null,
+                PersonnelNumberSnapshot = "",
+                EmployeeNameSnapshot = "",
+                PositionCode = node.Code,
+                PositionTitle = node.Title,
+                RankType = node.RankType,
+                CapturedAtUtc = capturedAt
+            });
+        }
+
+        // Keep a marker row only when the structure itself has no active positions.
         if (rows.Count == 0)
         {
             rows.Add(new EmployeePositionAssignmentSnapshot
             {
                 RevisionId = revision.Id,
+                SnapshotBatchId = batchId,
                 RevisionCodeSnapshot = revision.RevisionCode,
                 RevisionTitleSnapshot = revision.Title,
-                EffectiveDate = revision.EffectiveDate,
+                EffectiveDate = effectiveDate,
                 FinalizedAtSnapshot = revision.FinalizedAt,
                 EmployeeId = null,
                 PersonnelNumberSnapshot = "",

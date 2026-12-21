@@ -183,7 +183,7 @@ public class WorkflowController(
 
         var inboxRows = await workflow.GetInboxAsync(employeeId);
         var qualityTasks = await db.QualityAuditTasks.AsNoTracking()
-            .Where(x => x.AssignedEmployeeId == employeeId)
+            .Where(x => x.AssignedEmployeeId == employeeId && !x.Nonconformity.IsDeleted)
             .Include(x => x.Nonconformity).ThenInclude(x => x.SubmittedByEmployee)
             .Include(x => x.Nonconformity).ThenInclude(x => x.OrganizationNode)
             .Include(x => x.AssignedEmployee)
@@ -192,12 +192,18 @@ public class WorkflowController(
 
         foreach (var task in qualityTasks.Where(x => x.Status == "Pending"))
         {
-            var taskLabel = task.TaskType == QualityAuditTaskTypes.ManagerReferral
-                ? "ارجاع عدم انطباق به زیرمجموعه"
-                : "تحلیل علل و تکمیل برنامه اقدام اصلاحی";
-            var actionUrl = task.TaskType == QualityAuditTaskTypes.ManagerReferral
-                ? Url.Action("Referral", "QualityAudits", new { id = task.Id })!
-                : Url.Action("RootCauseStep1", "QualityAudits", new { id = task.NonconformityId, taskId = task.Id })!;
+            var taskLabel = task.TaskType switch
+            {
+                QualityAuditTaskTypes.ManagerReferral => "ارجاع عدم انطباق به زیرمجموعه",
+                QualityAuditTaskTypes.RootCauseReview => "بررسی تحلیل علل و برنامه اقدام توسط سرممیز",
+                _ => "تحلیل علل و تکمیل برنامه اقدام اصلاحی"
+            };
+            var actionUrl = task.TaskType switch
+            {
+                QualityAuditTaskTypes.ManagerReferral => Url.Action("Referral", "QualityAudits", new { id = task.Id })!,
+                QualityAuditTaskTypes.RootCauseReview => Url.Action("ReviewRootCause", "QualityAudits", new { id = task.NonconformityId, taskId = task.Id })!,
+                _ => Url.Action("RootCauseStep1", "QualityAudits", new { id = task.NonconformityId, taskId = task.Id })!
+            };
             inboxRows.Add(new WorkflowInboxRow
             {
                 TaskId = task.Id,
@@ -226,9 +232,12 @@ public class WorkflowController(
         var historyRows = await workflow.GetMyActionHistoryAsync(employeeId);
         foreach (var task in qualityTasks.Where(x => x.Status == "Completed" && x.CompletedAtUtc.HasValue))
         {
-            var taskLabel = task.TaskType == QualityAuditTaskTypes.ManagerReferral
-                ? "ارجاع عدم انطباق به زیرمجموعه"
-                : "تکمیل تحلیل علل و برنامه اقدام";
+            var taskLabel = task.TaskType switch
+            {
+                QualityAuditTaskTypes.ManagerReferral => "ارجاع عدم انطباق به زیرمجموعه",
+                QualityAuditTaskTypes.RootCauseReview => "بررسی بسته تحلیل و برنامه اقدام توسط سرممیز",
+                _ => "تکمیل تحلیل علل و برنامه اقدام"
+            };
             historyRows.Add(new WorkflowInboxRow
             {
                 TaskId = task.Id,
@@ -249,7 +258,13 @@ public class WorkflowController(
                 LatestWorkflowStatus = task.Nonconformity.Status,
                 CreatedAt = task.CompletedAtUtc.Value,
                 Comment = task.Comment,
-                Action = task.TaskType == QualityAuditTaskTypes.ManagerReferral ? "Referral" : "RootCauseAnalysisSubmitted",
+                Action = task.TaskType switch
+                {
+                    QualityAuditTaskTypes.ManagerReferral => "Referral",
+                    QualityAuditTaskTypes.RootCauseReview => task.Comment?.StartsWith("تأیید", StringComparison.Ordinal) == true
+                        ? "RootCauseReviewApproved" : "RootCauseReviewReturned",
+                    _ => "RootCauseAnalysisSubmitted"
+                },
                 ActionUrl = Url.Action("Details", "QualityAudits", new { id = task.NonconformityId })
             });
         }

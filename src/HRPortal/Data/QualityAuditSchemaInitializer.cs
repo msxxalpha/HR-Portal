@@ -243,11 +243,14 @@ IF COL_LENGTH(N'dbo.QualityAuditActions', N'ExtensionUsed') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ExtensionUsed bit NOT NULL CONSTRAINT DF_QualityAuditActions_ExtensionUsed DEFAULT 0;
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ExtendedEndDate') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ExtendedEndDate date NULL;
-IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_QualityAuditActions_Reviewer')
-    ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT FK_QualityAuditActions_Reviewer
-        FOREIGN KEY(ReviewedByEmployeeId) REFERENCES dbo.Employees(Id);
-IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_QualityAuditActions_ExtendedEndDate')
-    ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT CK_QualityAuditActions_ExtendedEndDate CHECK(ExtendedEndDate IS NULL OR ExtendedEndDate >= EndDate);
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewedByEmployeeId') IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_QualityAuditActions_Reviewer')
+    EXEC(N'ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT FK_QualityAuditActions_Reviewer
+        FOREIGN KEY(ReviewedByEmployeeId) REFERENCES dbo.Employees(Id);');
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'ExtendedEndDate') IS NOT NULL
+AND NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_QualityAuditActions_ExtendedEndDate')
+    EXEC(N'ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT CK_QualityAuditActions_ExtendedEndDate
+        CHECK(ExtendedEndDate IS NULL OR ExtendedEndDate >= EndDate);');
 
 IF OBJECT_ID(N'dbo.QualityAuditHistories', N'U') IS NULL
 BEGIN

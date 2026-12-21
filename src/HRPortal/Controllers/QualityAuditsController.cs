@@ -4,6 +4,7 @@ using HRPortal.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Text;
 
 namespace HRPortal.Controllers;
 
@@ -172,6 +173,92 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         });
         await db.SaveChangesAsync();
     }
+
+    private const int MaxNonconformityAttachmentCount = 10;
+    private const long MaxNonconformityAttachmentBytes = 25L * 1024 * 1024;
+    private const long MaxSingleNonconformityAttachmentBytes = 10L * 1024 * 1024;
+    private static readonly HashSet<string> AllowedNonconformityAttachmentExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".png", ".jpg", ".jpeg", ".gif", ".txt", ".csv"
+    };
+
+    private static string NormalizeExampleTitle(string value)
+    {
+        var normalized = value.Normalize(NormalizationForm.FormKC).Trim();
+        return string.Join(" ", normalized.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .ToUpperInvariant();
+    }
+
+    private async Task<List<string>> LoadNonconformityExampleTitlesAsync(int nonconformityId) =>
+        await db.QualityAuditNonconformityExamples.AsNoTracking()
+            .Where(x => x.NonconformityId == nonconformityId)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => x.Example.Title).ToListAsync();
+
+    private async Task<List<string>> LoadNonconformityExampleSuggestionsAsync(string? term = null)
+    {
+        var query = db.QualityAuditExampleCatalogs.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(term))
+            query = query.Where(x => x.Title.Contains(term.Trim()));
+        return await query.OrderBy(x => x.Title).Select(x => x.Title).Take(20).ToListAsync();
+    }
+
+    private async Task<List<QualityAuditAttachmentInfo>> LoadNonconformityAttachmentsAsync(int nonconformityId) =>
+        await db.QualityAuditAttachments.AsNoTracking()
+            .Where(x => x.NonconformityId == nonconformityId)
+            .OrderByDescending(x => x.UploadedAtUtc)
+            .Select(x => new QualityAuditAttachmentInfo
+            {
+                Id = x.Id, OriginalFileName = x.OriginalFileName, ContentType = x.ContentType,
+                FileSize = x.FileSize, UploadedAtUtc = x.UploadedAtUtc
+            }).ToListAsync();
+
+    private void ValidateNonconformityAttachments(List<IFormFile>? files, int existingCount, long existingBytes)
+    {
+        var uploads = files?.Where(x => x is not null && x.Length > 0).ToList() ?? [];
+        if (existingCount + uploads.Count > MaxNonconformityAttachmentCount)
+            ModelState.AddModelError("Attachments", $"حداکثر {MaxNonconformityAttachmentCount} فایل برای هر عدم انطباق قابل نگهداری است.");
+
+        long totalBytes = existingBytes;
+        foreach (var file in uploads)
+        {
+            var extension = Path.GetExtension(file.FileName);
+            if (!AllowedNonconformityAttachmentExtensions.Contains(extension))
+                ModelState.AddModelError("Attachments", $"قالب فایل «{Path.GetFileName(file.FileName)}» مجاز نیست.");
+            if (file.Length > MaxSingleNonconformityAttachmentBytes)
+                ModelState.AddModelError("Attachments", "حجم هر فایل نباید بیشتر از ۱۰ مگابایت باشد.");
+            totalBytes += file.Length;
+        }
+
+        if (totalBytes > MaxNonconformityAttachmentBytes)
+            ModelState.AddModelError("Attachments", "مجموع حجم پیوست‌های هر عدم انطباق نباید بیشتر از ۲۵ مگابایت باشد.");
+    }
+
+    private static string SafeAttachmentFileName(string fileName, string extension)
+    {
+        var originalName = Path.GetFileName((fileName ?? "").Replace('\\\\', '/'));
+        originalName = new string(originalName.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
+        if (string.IsNullOrWhiteSpace(originalName)) originalName = "attachment" + extension;
+        return originalName.Length > 255 ? originalName[^255..] : originalName;
+    }
+
+    private static string AttachmentContentType(string extension) => extension.ToLowerInvariant() switch
+    {
+        ".pdf" => "application/pdf",
+        ".doc" => "application/msword",
+        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xls" => "application/vnd.ms-excel",
+        ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".ppt" => "application/vnd.ms-powerpoint",
+        ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".txt" => "text/plain",
+        ".csv" => "text/csv",
+        _ => "application/octet-stream"
+    };
 
     [HttpGet, Authorize(Policy = "QualityAudits.View")]
     public async Task<IActionResult> Dashboard()

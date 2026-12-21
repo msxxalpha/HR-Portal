@@ -105,9 +105,9 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.PositionCode).HasMaxLength(50).IsRequired();
             e.Property(x => x.PositionTitle).HasMaxLength(150).IsRequired();
             e.Property(x => x.RankType).HasMaxLength(100).IsRequired();
-            e.HasIndex(x => new { x.RevisionId, x.EmployeeId, x.PositionCode })
+            e.HasIndex(x => new { x.SnapshotBatchId, x.EmployeeId, x.PositionCode })
                 .IsUnique()
-                .HasDatabaseName("UX_EmployeePositionAssignmentSnapshots_Revision_Employee_Position");
+                .HasDatabaseName("UX_EmployeePositionAssignmentSnapshots_Batch_Employee_Position");
             e.HasIndex(x => new { x.EmployeeId, x.EffectiveDate })
                 .HasDatabaseName("IX_EmployeePositionAssignmentSnapshots_Employee_EffectiveDate");
         });

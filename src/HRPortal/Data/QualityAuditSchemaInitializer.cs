@@ -243,6 +243,23 @@ IF COL_LENGTH(N'dbo.QualityAuditActions', N'ExtensionUsed') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ExtensionUsed bit NOT NULL CONSTRAINT DF_QualityAuditActions_ExtensionUsed DEFAULT 0;
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ExtendedEndDate') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ExtendedEndDate date NULL;
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'IsDeleted') IS NULL
+    ALTER TABLE dbo.QualityAuditActions ADD IsDeleted bit NOT NULL CONSTRAINT DF_QualityAuditActions_IsDeleted DEFAULT 0;
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'DeletedAtUtc') IS NULL
+    ALTER TABLE dbo.QualityAuditActions ADD DeletedAtUtc datetime2 NULL;
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'DeletedByEmployeeId') IS NULL
+    ALTER TABLE dbo.QualityAuditActions ADD DeletedByEmployeeId int NULL;
+IF COL_LENGTH(N'dbo.QualityAuditActions', N'DeletionReason') IS NULL
+    ALTER TABLE dbo.QualityAuditActions ADD DeletionReason nvarchar(1000) NULL;
+
+IF COL_LENGTH(N'dbo.QualityAuditNonconformities', N'IsDeleted') IS NULL
+    ALTER TABLE dbo.QualityAuditNonconformities ADD IsDeleted bit NOT NULL CONSTRAINT DF_QualityAuditNonconformities_IsDeleted DEFAULT 0;
+IF COL_LENGTH(N'dbo.QualityAuditNonconformities', N'DeletedAtUtc') IS NULL
+    ALTER TABLE dbo.QualityAuditNonconformities ADD DeletedAtUtc datetime2 NULL;
+IF COL_LENGTH(N'dbo.QualityAuditNonconformities', N'DeletedByEmployeeId') IS NULL
+    ALTER TABLE dbo.QualityAuditNonconformities ADD DeletedByEmployeeId int NULL;
+IF COL_LENGTH(N'dbo.QualityAuditNonconformities', N'DeletionReason') IS NULL
+    ALTER TABLE dbo.QualityAuditNonconformities ADD DeletionReason nvarchar(1000) NULL;
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewedByEmployeeId') IS NOT NULL
 AND NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_QualityAuditActions_Reviewer')
     EXEC(N'ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT FK_QualityAuditActions_Reviewer
@@ -267,6 +284,55 @@ BEGIN
         CONSTRAINT FK_QualityAuditHistories_Actor FOREIGN KEY(ActorEmployeeId) REFERENCES dbo.Employees(Id)
     );
 END;
+
+IF OBJECT_ID(N'dbo.QualityAuditReviewReasons', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.QualityAuditReviewReasons(
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditReviewReasons PRIMARY KEY,
+        Title nvarchar(200) NOT NULL,
+        IsActive bit NOT NULL CONSTRAINT DF_QualityAuditReviewReasons_IsActive DEFAULT 1,
+        SortOrder int NOT NULL CONSTRAINT DF_QualityAuditReviewReasons_SortOrder DEFAULT 0
+    );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'عدم کفایت ریشه‌یابی')
+    INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'عدم کفایت ریشه‌یابی', 10);
+IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'عدم کفایت اقدامات واکنشی')
+    INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'عدم کفایت اقدامات واکنشی', 20);
+IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'عدم کفایت اقدامات اصلاحی')
+    INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'عدم کفایت اقدامات اصلاحی', 30);
+IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'زمان‌بندی نامناسب')
+    INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'زمان‌بندی نامناسب', 40);
+
+IF OBJECT_ID(N'dbo.QualityAuditReviewRounds', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.QualityAuditReviewRounds(
+        Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditReviewRounds PRIMARY KEY,
+        NonconformityId int NOT NULL,
+        RoundNumber int NOT NULL,
+        SubmittedByEmployeeId int NOT NULL,
+        SubmittedAtUtc datetime2 NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_SubmittedAt DEFAULT SYSUTCDATETIME(),
+        ReviewedByEmployeeId int NULL,
+        ReviewedAtUtc datetime2 NULL,
+        Status nvarchar(20) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_Status DEFAULT N'Pending',
+        ReasonId int NULL,
+        ReasonTitleSnapshot nvarchar(200) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_ReasonTitle DEFAULT N'',
+        SubmissionComment nvarchar(2000) NULL,
+        ReviewerComment nvarchar(2000) NULL,
+        SnapshotJson nvarchar(max) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_Snapshot DEFAULT N'{}',
+        CONSTRAINT FK_QualityAuditReviewRounds_NC FOREIGN KEY(NonconformityId) REFERENCES dbo.QualityAuditNonconformities(Id),
+        CONSTRAINT FK_QualityAuditReviewRounds_Submitter FOREIGN KEY(SubmittedByEmployeeId) REFERENCES dbo.Employees(Id),
+        CONSTRAINT FK_QualityAuditReviewRounds_Reviewer FOREIGN KEY(ReviewedByEmployeeId) REFERENCES dbo.Employees(Id),
+        CONSTRAINT FK_QualityAuditReviewRounds_Reason FOREIGN KEY(ReasonId) REFERENCES dbo.QualityAuditReviewReasons(Id)
+    );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_QualityAuditReviewRounds_NC_Round' AND object_id=OBJECT_ID(N'dbo.QualityAuditReviewRounds'))
+    CREATE UNIQUE INDEX UX_QualityAuditReviewRounds_NC_Round ON dbo.QualityAuditReviewRounds(NonconformityId,RoundNumber);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditReviewRounds_Status_Submitted' AND object_id=OBJECT_ID(N'dbo.QualityAuditReviewRounds'))
+    CREATE INDEX IX_QualityAuditReviewRounds_Status_Submitted ON dbo.QualityAuditReviewRounds(Status,SubmittedAtUtc);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditReviewReasons_Active_Order' AND object_id=OBJECT_ID(N'dbo.QualityAuditReviewReasons'))
+    CREATE INDEX IX_QualityAuditReviewReasons_Active_Order ON dbo.QualityAuditReviewReasons(IsActive,SortOrder);
 
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditProcesses_Level_Active' AND object_id=OBJECT_ID(N'dbo.QualityAuditProcesses'))
     CREATE INDEX IX_QualityAuditProcesses_Level_Active ON dbo.QualityAuditProcesses(Level,IsActive,SortOrder);

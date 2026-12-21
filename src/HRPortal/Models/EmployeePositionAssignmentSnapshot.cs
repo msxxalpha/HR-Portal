@@ -9,6 +9,7 @@ public sealed class EmployeePositionAssignmentSnapshot
 {
     public int Id { get; set; }
     public int RevisionId { get; set; }
+    public Guid SnapshotBatchId { get; set; }
     public string RevisionCodeSnapshot { get; set; } = "";
     public string RevisionTitleSnapshot { get; set; } = "";
     public DateTime EffectiveDate { get; set; }

@@ -24,6 +24,7 @@ public static class EmployeePositionAssignmentHistoryService
         await BackfillReconstructedEventsAsync(db);
     }
 
+// Legacy snapshot comparisons are explicitly marked reconstructed; CapturedAtUtc is not asserted as the real assignment-change time.
     private static async Task BackfillReconstructedEventsAsync(HRPortalDbContext db)
     {
         var allSnapshots = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()

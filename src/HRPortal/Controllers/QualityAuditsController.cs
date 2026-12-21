@@ -1699,7 +1699,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         }
         else
         {
-            nc.Status = QualityAuditNonconformityStatuses.AwaitingRootCause;
+            nc.Status = QualityAuditNonconformityStatuses.ReviewRejected;
             db.QualityAuditTasks.Add(new QualityAuditTask
             {
                 NonconformityId = id,

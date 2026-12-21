@@ -33,6 +33,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<OrganizationPositionDefinition> OrganizationPositionDefinitions => Set<OrganizationPositionDefinition>();
     public DbSet<OrganizationChange> OrganizationChanges => Set<OrganizationChange>();
     public DbSet<EmployeePositionAssignmentSnapshot> EmployeePositionAssignmentSnapshots => Set<EmployeePositionAssignmentSnapshot>();
+    public DbSet<EmployeePositionAssignmentEvent> EmployeePositionAssignmentEvents => Set<EmployeePositionAssignmentEvent>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
@@ -93,6 +94,23 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<EmployeePositionAssignmentEvent>(e =>
+        {
+            e.ToTable("EmployeePositionAssignmentEvents"); e.HasKey(x => x.Id);
+            e.Property(x=>x.RevisionCodeSnapshot).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.RevisionTitleSnapshot).HasMaxLength(250).IsRequired();
+            e.Property(x=>x.PersonnelNumberSnapshot).HasMaxLength(50).IsRequired();
+            e.Property(x=>x.EmployeeNameSnapshot).HasMaxLength(250).IsRequired();
+            e.Property(x=>x.EventType).HasMaxLength(20).IsRequired();
+            e.Property(x=>x.FromPositionCode).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.FromPositionTitle).HasMaxLength(300).IsRequired();
+            e.Property(x=>x.ToPositionCode).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.ToPositionTitle).HasMaxLength(300).IsRequired();
+            e.Property(x=>x.RankTypeSnapshot).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.ActorUserName).HasMaxLength(200).IsRequired();
+            e.HasIndex(x=>new {x.RevisionId,x.EmployeeId});
+            e.HasIndex(x=>new {x.EmployeeId,x.OccurredAtUtc});
+        });
         modelBuilder.Entity<EmployeePositionAssignmentSnapshot>(e =>
         {
             e.ToTable("EmployeePositionAssignmentSnapshots");

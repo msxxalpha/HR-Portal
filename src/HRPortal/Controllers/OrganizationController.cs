@@ -480,7 +480,7 @@ public class OrganizationController(
     {
         try
         {
-            await service.FinalizeAsync(revisionId);
+            await service.FinalizeAsync(revisionId, User.Identity?.Name);
             TempData["Success"] = "نسخه ساختار با موفقیت نهایی شد.";
         }
         catch (Exception ex)

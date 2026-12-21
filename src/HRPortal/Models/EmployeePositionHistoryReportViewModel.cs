@@ -12,6 +12,12 @@ public sealed class EmployeePositionHistoryReportViewModel
     public int TotalActivePositions { get; set; }
     public int OccupiedPositions { get; set; }
     public int VacantPositions { get; set; }
+    public int TotalEmployees { get; set; }
+    public int UnassignedEmployees { get; set; }
+    public int MultiEmployeePositions { get; set; }
+    public int EmployeesWithMultipleAssignments { get; set; }
+    public double AssignmentCoveragePercent { get; set; }
+    public double PositionOccupancyPercent { get; set; }
     public List<EmployeePositionHistoryRow> Rows { get; set; } = [];
     public List<EmployeePositionHistoryEmployeeOption> EmployeeOptions { get; set; } = [];
 }
@@ -37,4 +43,7 @@ public sealed class EmployeePositionHistoryRow
     public string RankType { get; set; } = "";
     public string RevisionCode { get; set; } = "";
     public string RevisionTitle { get; set; } = "";
+    public DateTime OccurredAtUtc { get; set; }
+    public string ActorUserName { get; set; } = "";
+    public bool IsReconstructed { get; set; }
 }

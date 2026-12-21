@@ -93,5 +93,20 @@ IF NOT EXISTS (
     CREATE INDEX IX_EmployeePositionAssignmentSnapshots_Employee_EffectiveDate
         ON dbo.EmployeePositionAssignmentSnapshots(EmployeeId, EffectiveDate);";
         await db.Database.ExecuteSqlRawAsync(indexesSql);
+        await db.Database.ExecuteSqlRawAsync(@"
+IF OBJECT_ID(N'dbo.EmployeePositionAssignmentEvents',N'U') IS NULL
+CREATE TABLE dbo.EmployeePositionAssignmentEvents(
+ Id bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_EmployeePositionAssignmentEvents PRIMARY KEY,
+ RevisionId int NOT NULL, RevisionCodeSnapshot nvarchar(100) NOT NULL, RevisionTitleSnapshot nvarchar(250) NOT NULL,
+ EffectiveDate date NOT NULL, OccurredAtUtc datetime2 NOT NULL, EmployeeId int NOT NULL,
+ PersonnelNumberSnapshot nvarchar(50) NOT NULL, EmployeeNameSnapshot nvarchar(250) NOT NULL,
+ EventType nvarchar(20) NOT NULL, FromPositionCode nvarchar(100) NOT NULL, FromPositionTitle nvarchar(300) NOT NULL,
+ ToPositionCode nvarchar(100) NOT NULL, ToPositionTitle nvarchar(300) NOT NULL, RankTypeSnapshot nvarchar(100) NOT NULL,
+ ActorUserName nvarchar(200) NOT NULL, IsReconstructed bit NOT NULL CONSTRAINT DF_EmployeePositionAssignmentEvents_IsReconstructed DEFAULT 0);");
+        await db.Database.ExecuteSqlRawAsync(@"
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_EmployeePositionAssignmentEvents_Revision_Employee')
+ CREATE INDEX IX_EmployeePositionAssignmentEvents_Revision_Employee ON dbo.EmployeePositionAssignmentEvents(RevisionId,EmployeeId);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_EmployeePositionAssignmentEvents_Employee_OccurredAt')
+ CREATE INDEX IX_EmployeePositionAssignmentEvents_Employee_OccurredAt ON dbo.EmployeePositionAssignmentEvents(EmployeeId,OccurredAtUtc);");
     }
 }

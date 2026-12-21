@@ -17,7 +17,7 @@
 <div class="page-head">
     <div>
         <h1>تاریخچه تغییرات انتساب کارکنان به جایگاه‌ها</h1>
-        <p>ردیابی جابه‌جایی کارکنان میان جایگاه‌های سازمانی بر اساس نسخه‌های نهایی‌شده ساختار و تاریخ مؤثر هر نسخه.</p>
+        <p>ثبت رویدادهای واقعی انتساب، جابه‌جایی و حذف انتساب در زمان نهایی‌سازی ساختار سازمانی.</p>
     </div>
     <a class="btn btn-outline" href="/">بازگشت به داشبورد</a>
 </div>
@@ -32,6 +32,12 @@
     <div class="hr-history-kpi"><span>کل جایگاه‌های فعال</span><strong>@Model.TotalActivePositions.ToString("N0")</strong><small>گره‌های فعال ساختار سازمانی</small></div>
     <div class="hr-history-kpi"><span>جایگاه‌های اشغال‌شده</span><strong>@Model.OccupiedPositions.ToString("N0")</strong><small>دارای کارمند منتسب</small></div>
     <div class="hr-history-kpi"><span>جایگاه‌های خالی</span><strong>@Model.VacantPositions.ToString("N0")</strong><small>بدون کارمند منتسب</small></div>
+    <div class="hr-history-kpi"><span>کل کارکنان فعال</span><strong>@Model.TotalEmployees.ToString("N0")</strong><small>در ساختار فعال</small></div>
+    <div class="hr-history-kpi"><span>کارکنان فاقد انتساب</span><strong>@Model.UnassignedEmployees.ToString("N0")</strong><small>بدون گره فعال</small></div>
+    <div class="hr-history-kpi"><span>پوشش انتساب</span><strong>@Model.AssignmentCoveragePercent.ToString("N1")٪</strong><small>درصد کارکنان منتسب</small></div>
+    <div class="hr-history-kpi"><span>درصد اشغال گره‌ها</span><strong>@Model.PositionOccupancyPercent.ToString("N1")٪</strong><small>از کل گره‌های فعال</small></div>
+    <div class="hr-history-kpi"><span>گره‌های چندمتصدی</span><strong>@Model.MultiEmployeePositions.ToString("N0")</strong><small>بیش از یک نفر</small></div>
+    <div class="hr-history-kpi"><span>کارکنان با چند انتساب</span><strong>@Model.EmployeesWithMultipleAssignments.ToString("N0")</strong><small>نیازمند بررسی</small></div>
 </section>
 <div class="muted" style="margin:0 0 12px">مبنای وضعیت: @(Model.StatusAsOf.HasValue ? HRPortal.Services.PersianDateService.Format(Model.StatusAsOf.Value) : "داده‌ای موجود نیست")</div>
 <section class="hr-history-kpis">
@@ -87,7 +93,7 @@
     {
         <div class="alert warning">تاریخ واردشده معتبر نیست؛ فرمت تاریخ شمسی و ترتیب بازه را بررسی کنید.</div>
     }
-    <div class="hr-history-method-note">مبنای گزارش: مقایسه فهرست متصدیان جایگاه‌ها در نسخه‌های نهایی‌شده ساختار سازمانی. تاریخ هر تغییر، تاریخ مؤثر نسخه‌ای است که تغییر در آن ثبت شده است. تغییر عنوان یا مشخصات یک جایگاه با کد ثابت، به‌عنوان جابه‌جایی متصدی محسوب نمی‌شود.</div>
+    <div class="hr-history-method-note">مبنای تاریخچه، رویدادهای قطعی ثبت‌شده هنگام نهایی‌سازی نسخه ساختار است؛ کپی انتساب کارکنان در زمان ایجاد بازنگری، رویداد محسوب نمی‌شود. تاریخ و ساعت رویداد از زمان ثبت واقعی گرفته می‌شود. سوابق نسخه‌های قدیمی پیش از فعال‌شدن این قابلیت به‌عنوان رویداد قطعی بازسازی نمی‌شوند و ممکن است در تاریخچه جدید دیده نشوند. کد گره، شناسه تطبیق جایگاه بین نسخه‌ها است.</div>
 </section>
 
 <section class="card hr-history-table-card">
@@ -110,12 +116,13 @@
             <table id="employeePositionHistoryTable">
                 <thead>
                     <tr>
-                        <th>تاریخ مؤثر تغییر</th>
+                        <th>تاریخ و ساعت رویداد</th>
                         <th>کارمند</th>
                         <th>نوع تغییر</th>
                         <th>جایگاه قبلی</th>
                         <th>جایگاه جدید</th>
                         <th>رده سازمانی</th>
+                        <th>ثبت‌کننده</th>
                         <th>نسخه ساختار</th>
                     </tr>
                 </thead>
@@ -123,12 +130,13 @@
                     @foreach (var row in Model.Rows)
                     {
                         <tr data-employee-search="@($"{row.EmployeeName} {row.PersonnelNumber}".ToLowerInvariant())" data-change-type="@row.ChangeType">
-                            <td class="hr-history-date">@HRPortal.Services.PersianDateService.Format(row.EffectiveDate)</td>
+                            <td class="hr-history-date">@HRPortal.Services.PersianDateService.Format(row.OccurredAtUtc.ToLocalTime()) <div class="muted">@row.OccurredAtUtc.ToLocalTime().ToString("HH:mm:ss")</div></td>
                             <td><strong>@row.EmployeeName</strong><div class="muted">شماره پرسنلی: @row.PersonnelNumber</div></td>
                             <td><span class="hr-history-change hr-history-change-@row.ChangeType.ToLowerInvariant()">@changeTitle(row.ChangeType)</span></td>
                             <td>@(string.IsNullOrWhiteSpace(row.FromPositionTitle) ? "—" : row.FromPositionTitle)<div class="muted">@(string.IsNullOrWhiteSpace(row.FromPositionCode) ? "" : row.FromPositionCode)</div></td>
                             <td>@(string.IsNullOrWhiteSpace(row.ToPositionTitle) ? "—" : row.ToPositionTitle)<div class="muted">@(string.IsNullOrWhiteSpace(row.ToPositionCode) ? "" : row.ToPositionCode)</div></td>
                             <td>@(string.IsNullOrWhiteSpace(row.RankType) ? "—" : row.RankType)</td>
+                            <td>@(string.IsNullOrWhiteSpace(row.ActorUserName) ? "سامانه" : row.ActorUserName)</td>
                             <td><strong>@row.RevisionTitle</strong><div class="muted">@row.RevisionCode</div></td>
                         </tr>
                     }

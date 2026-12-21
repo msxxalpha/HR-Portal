@@ -14,6 +14,7 @@ public class EmployeesController(HRPortalDbContext db, EmployeeExcelService exce
         string? q,
         string? status,
         string? employmentType,
+        string? assignmentStatus,
         string sort = "PersonnelNumber",
         string dir = "asc",
         int page = 1,
@@ -54,6 +55,21 @@ public class EmployeesController(HRPortalDbContext db, EmployeeExcelService exce
         if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(x => x.Status == status);
 
+        var activeRevisionId = await db.OrganizationStructureRevisions.AsNoTracking()
+            .Where(x => x.IsFinalized && x.EffectiveDate <= DateTime.Today)
+            .OrderByDescending(x => x.EffectiveDate).ThenByDescending(x => x.FinalizedAt).ThenByDescending(x => x.Id)
+            .Select(x => (int?)x.Id).FirstOrDefaultAsync();
+        var assignedEmployeeIds = new HashSet<int>();
+        if (activeRevisionId.HasValue)
+        {
+            var activeNodes = await db.OrganizationNodes.AsNoTracking()
+                .Where(x => x.OrganizationStructureRevisionId == activeRevisionId.Value && x.IsActive)
+                .Select(x => new { x.PositionHolderEmployeeId, x.AssignedEmployeeIdsCsv }).ToListAsync();
+            assignedEmployeeIds = activeNodes.SelectMany(x => WorkflowPositionAssignmentResolver.GetAssignedEmployeeIds(x.AssignedEmployeeIdsCsv, x.PositionHolderEmployeeId)).ToHashSet();
+        }
+        if (assignmentStatus == "assigned") query = query.Where(x => assignedEmployeeIds.Contains(x.Id));
+        else if (assignmentStatus == "unassigned") query = query.Where(x => !assignedEmployeeIds.Contains(x.Id));
+
         if (employmentType == "قراردادی")
             query = query.Where(x => x.EmploymentType == null || x.EmploymentType == "" || x.EmploymentType == "قراردادی");
         else if (employmentType == "غیرقراردادی")
@@ -92,6 +108,8 @@ public class EmployeesController(HRPortalDbContext db, EmployeeExcelService exce
         ViewBag.Q = search;
         ViewBag.Status = status;
         ViewBag.EmploymentType = employmentType;
+        ViewBag.AssignmentStatus = assignmentStatus;
+        ViewBag.AssignedEmployeeIds = assignedEmployeeIds;
         ViewBag.Sort = sort;
         ViewBag.Dir = descending ? "desc" : "asc";
         ViewBag.Page = page;

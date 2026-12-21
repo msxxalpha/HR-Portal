@@ -13,6 +13,8 @@
     var currentSearch = (string?)ViewBag.Q;
     var currentStatus = (string?)ViewBag.Status;
     var currentEmploymentType = (string?)ViewBag.EmploymentType;
+    var currentAssignmentStatus = (string?)ViewBag.AssignmentStatus;
+    var assignedEmployeeIds = ViewBag.AssignedEmployeeIds as HashSet<int> ?? new HashSet<int>();
     var currentSort = (string?)ViewBag.Sort ?? "PersonnelNumber";
     var currentDir = (string?)ViewBag.Dir ?? "asc";
     var currentPage = Convert.ToInt32(ViewBag.Page ?? 1);
@@ -24,13 +26,13 @@
 
     string PageUrl(int pageNumber) =>
         Url.Action("Index", "Employees", new {
-            q = currentSearch, status = currentStatus, employmentType = currentEmploymentType,
+            q = currentSearch, status = currentStatus, employmentType = currentEmploymentType, assignmentStatus = currentAssignmentStatus,
             sort = currentSort, dir = currentDir, page = pageNumber, pageSize = currentPageSize
         }) ?? "#";
 
     string SortUrl(string column) =>
         Url.Action("Index", "Employees", new {
-            q = currentSearch, status = currentStatus, employmentType = currentEmploymentType,
+            q = currentSearch, status = currentStatus, employmentType = currentEmploymentType, assignmentStatus = currentAssignmentStatus,
             sort = column, dir = currentSort == column && currentDir == "asc" ? "desc" : "asc",
             page = 1, pageSize = currentPageSize
         }) ?? "#";
@@ -38,6 +40,11 @@
     string SortMark(string column) =>
         currentSort != column ? "↕" : currentDir == "asc" ? "↑" : "↓";
 }
+<style>
+.employee-assignment-indicator{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-inline-end:5px;border-radius:50%;font-size:12px;font-weight:900;vertical-align:middle}
+.employee-assignment-indicator.assigned{color:#fff;background:#16834a}
+.employee-assignment-indicator.unassigned{color:#fff;background:#c43d3d}
+</style>
 <div class="employee-directory">
     <div class="page-head">
         <div>
@@ -63,6 +70,13 @@
                 <option value="">همه وضعیت‌ها</option>
                 <option value="فعال" selected="@(currentStatus == "فعال")">فعال</option>
                 <option value="غیرفعال" selected="@(currentStatus == "غیرفعال")">غیرفعال</option>
+            </select>
+        </label>
+        <label>انتساب سازمانی
+            <select name="assignmentStatus">
+                <option value="">همه کارکنان</option>
+                <option value="assigned" selected="@(currentAssignmentStatus == "assigned")">دارای انتساب</option>
+                <option value="unassigned" selected="@(currentAssignmentStatus == "unassigned")">فاقد انتساب</option>
             </select>
         </label>
         <label>نوع استخدام
@@ -173,7 +187,11 @@
                                 <input type="checkbox" class="employee-check" name="selectedIds" value="@e.Id" form="bulkForm" aria-label="انتخاب @e.FirstName @e.LastName" />
                             }
                         </td>
-                        <td class="employee-number">@e.PersonnelNumber</td>
+                        <td class="employee-number">
+                            @if (assignedEmployeeIds.Contains(e.Id)) { <span class="employee-assignment-indicator assigned" title="دارای انتساب در ساختار فعال" aria-label="دارای انتساب">✓</span> }
+                            else { <span class="employee-assignment-indicator unassigned" title="فاقد انتساب در ساختار فعال" aria-label="فاقد انتساب">×</span> }
+                            @e.PersonnelNumber
+                        </td>
                         <td class="employee-name">@e.FirstName @e.LastName</td>
                         <td class="employee-identity">
                             <span><b>شناسه:</b> @e.Identifier</span>

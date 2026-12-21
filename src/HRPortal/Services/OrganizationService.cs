@@ -195,7 +195,7 @@ public class OrganizationService(HRPortalDbContext db, AuditService audit)
         await db.SaveChangesAsync();
     }
 
-    public async Task FinalizeAsync(int id)
+    public async Task FinalizeAsync(int id, string? actorUserName = null)
     {
         var revision = await db.OrganizationStructureRevisions
             .Include(x => x.Nodes)
@@ -213,6 +213,7 @@ public class OrganizationService(HRPortalDbContext db, AuditService audit)
 
         await db.SaveChangesAsync();
         await EmployeePositionAssignmentHistoryService.CaptureRevisionAsync(db, id);
+        await EmployeePositionAssignmentHistoryService.CaptureAssignmentEventsAsync(db, id, actorUserName);
 
         await audit.WriteAsync(
             "نهایی‌سازی ساختار",

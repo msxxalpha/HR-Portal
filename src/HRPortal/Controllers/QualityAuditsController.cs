@@ -178,6 +178,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var periods = await db.QualityAuditPeriods.AsNoTracking()
             .Include(x => x.AuditType).OrderByDescending(x => x.StartDate).Take(8).ToListAsync();
         IQueryable<QualityAuditNonconformity> query = db.QualityAuditNonconformities.AsNoTracking()
+            .Where(x => !x.IsDeleted)
             .Include(x => x.Period).Include(x => x.Process)
             .Include(x => x.ResponsibleEmployee);
         var canViewAll = IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage") ||
@@ -958,7 +959,30 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return Json(clauses);
     }
 
-    [HttpPost, Authorize(Policy = "QualityAudits.Audit"), ValidateAntiForgeryToken]
+    [HttpGet, Authorize(Policy = "Workflow.Inbox")]
+    public async Task<IActionResult> EditNonconformity(int id)
+    {
+        var nc = await db.QualityAuditNonconformities.AsNoTracking()
+            .Include(x => x.Period).Include(x => x.Process).Include(x => x.OrganizationNode)
+            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+        if (nc is null) return NotFound();
+        var draftOwner = nc.Status == QualityAuditNonconformityStatuses.Draft && nc.SubmittedByEmployeeId == ActorId;
+        if (!draftOwner && !await CanManageNonconformityAsync(id)) return Forbid();
+        ViewBag.IsAdministrativeEdit = !draftOwner;
+        var references = await db.QualityAuditReferences.AsNoTracking().Where(x => x.IsActive || x.Id == nc.ReferenceId)
+            .OrderBy(x => x.SortOrder).ToListAsync();
+        var clauses = nc.ReferenceId.HasValue
+            ? await db.QualityAuditClauses.AsNoTracking().Where(x => x.ReferenceId == nc.ReferenceId && (x.IsActive || x.Id == nc.ClauseId))
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.ClauseCode).ToListAsync()
+            : [];
+        return View("NonconformityDetails", new QualityAuditNonconformityDetailsVm
+        {
+            Nonconformity = nc, References = references, Clauses = clauses,
+            ResponsibleEmployees = await ManagementEmployeesAsync()
+        });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveNonconformityDetails(int id, int? referenceId,
         string? requirementSource, int? clauseId, string? externalRequirementReference,
         string? severity, string? description, bool isNew, bool isRepeat,
@@ -966,9 +990,16 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     {
         var nc = await db.QualityAuditNonconformities.FirstOrDefaultAsync(x => x.Id == id);
         if (nc is null) return NotFound();
-        if (nc.Status != QualityAuditNonconformityStatuses.Draft || nc.SubmittedByEmployeeId != ActorId)
-            return Forbid();
+        var draftOwner = nc.Status == QualityAuditNonconformityStatuses.Draft && nc.SubmittedByEmployeeId == ActorId;
+        if (!draftOwner && !await CanManageNonconformityAsync(id)) return Forbid();
+        if (nc.IsDeleted) return Forbid();
 
+        var before = new
+        {
+            nc.RequirementSource, nc.ReferenceId, nc.ClauseId, nc.ExternalRequirementReference,
+            nc.Severity, nc.Description, nc.IsNew, nc.IsRepeat,
+            nc.PotentialOtherProducts, nc.PotentialOtherProcesses, nc.ResponsibleEmployeeId
+        };
         requirementSource = (requirementSource ?? "").Trim();
         severity = (severity ?? "").Trim();
         description = (description ?? "").Trim();
@@ -999,8 +1030,46 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         nc.PotentialOtherProcesses = potentialOtherProcesses;
         nc.ResponsibleEmployeeId = responsibleEmployeeId;
         await db.SaveChangesAsync();
-        await audit.WriteAsync("ویرایش شرح و مشخصات عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
-        return RedirectToAction(nameof(NonconformityPreview), new { id });
+        var after = new
+        {
+            nc.RequirementSource, nc.ReferenceId, nc.ClauseId, nc.ExternalRequirementReference,
+            nc.Severity, nc.Description, nc.IsNew, nc.IsRepeat,
+            nc.PotentialOtherProducts, nc.PotentialOtherProcesses, nc.ResponsibleEmployeeId
+        };
+        var changeJson = System.Text.Json.JsonSerializer.Serialize(new { Before = before, After = after });
+        if (changeJson.Length > 1950) changeJson = changeJson[..1950];
+        await AddHistoryAsync(nc, ActorId, "EditNonconformity", nc.Status, nc.Status, changeJson);
+        await audit.WriteAsync("ویرایش مشخصات عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
+        TempData["Success"] = "اطلاعات عدم انطباق با ثبت سابقه تغییرات ذخیره شد.";
+        return draftOwner
+            ? RedirectToAction(nameof(NonconformityPreview), new { id })
+            : RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteNonconformity(int id, string? reason)
+    {
+        var nc = await db.QualityAuditNonconformities
+            .Include(x => x.Tasks)
+            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+        if (nc is null) return NotFound();
+        if (!await CanManageNonconformityAsync(id)) return Forbid();
+
+        nc.IsDeleted = true;
+        nc.DeletedAtUtc = DateTime.UtcNow;
+        nc.DeletedByEmployeeId = ActorId;
+        nc.DeletionReason = string.IsNullOrWhiteSpace(reason) ? "حذف نرم توسط مدیر/سرممیز" : reason.Trim();
+        foreach (var task in nc.Tasks.Where(x => x.Status == "Pending"))
+        {
+            task.Status = "Cancelled";
+            task.CompletedAtUtc = DateTime.UtcNow;
+            task.Comment = "لغو خودکار به علت حذف نرم عدم انطباق";
+        }
+        await db.SaveChangesAsync();
+        await AddHistoryAsync(nc, ActorId, "SoftDeleteNonconformity", nc.Status, "Deleted", nc.DeletionReason);
+        await audit.WriteAsync("حذف نرم عدم انطباق با حفظ سوابق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
+        TempData["Success"] = "عدم انطباق از فهرست جاری خارج شد؛ اطلاعات، تحلیل‌ها و تاریخچه آن برای سوابق ممیزی حفظ شده است.";
+        return RedirectToAction(nameof(Nonconformities));
     }
 
     [HttpGet, Authorize(Policy = "QualityAudits.Audit")]
@@ -1064,6 +1133,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> Nonconformities()
     {
         IQueryable<QualityAuditNonconformity> query = db.QualityAuditNonconformities.AsNoTracking()
+            .Where(x => !x.IsDeleted)
             .Include(x => x.Period).Include(x => x.Process).Include(x => x.OrganizationNode)
             .Include(x => x.ResponsibleEmployee).Include(x => x.DelegatedToEmployee);
         if (!IsAdmin && !User.HasClaim("Permission", "QualityAudits.Manage") &&
@@ -1198,19 +1268,24 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var nodes = await db.QualityAuditCauseNodes.AsNoTracking()
             .Where(x => x.NonconformityId == id).OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync();
         var rows = new List<QualityAuditCauseTreeRowVm>();
-        var byParent = nodes.GroupBy(x => x.ParentId).ToDictionary(x => x.Key, x => x.ToList());
-        void AddChildren(int? parentId, int depth, HashSet<int> path)
+        // Nullable ParentId values must not be used as Dictionary keys: a null root
+        // parent is represented separately, while child groups use non-null IDs only.
+        var roots = nodes.Where(x => !x.ParentId.HasValue).ToList();
+        var byParent = nodes.Where(x => x.ParentId.HasValue)
+            .GroupBy(x => x.ParentId!.Value)
+            .ToDictionary(x => x.Key, x => x.ToList());
+        void AddChildren(IEnumerable<QualityAuditCauseNode> children, int depth, HashSet<int> path)
         {
-            if (!byParent.TryGetValue(parentId, out var children)) return;
             foreach (var child in children)
             {
                 if (!path.Add(child.Id)) continue;
                 rows.Add(new QualityAuditCauseTreeRowVm { Node = child, Depth = depth });
-                AddChildren(child.Id, depth + 1, path);
+                if (byParent.TryGetValue(child.Id, out var descendants))
+                    AddChildren(descendants, depth + 1, path);
                 path.Remove(child.Id);
             }
         }
-        AddChildren(null, 0, []);
+        AddChildren(roots, 0, []);
         return View(new QualityAuditRootCauseVm
         {
             Nonconformity = task.Nonconformity, Task = task, CauseNodes = rows
@@ -1433,12 +1508,14 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     public async Task<IActionResult> Reports()
     {
         var rows = await db.QualityAuditNonconformities.AsNoTracking()
+            .Where(x => !x.IsDeleted)
             .Include(x => x.Period).Include(x => x.Process).Include(x => x.Reference)
             .Include(x => x.ResponsibleEmployee)
             .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
         ViewBag.SeverityCounts = rows.GroupBy(x => x.Severity).ToDictionary(x => x.Key, x => x.Count());
         ViewBag.StatusCounts = rows.GroupBy(x => x.Status).ToDictionary(x => x.Key, x => x.Count());
         var actionRows = await db.QualityAuditActions.AsNoTracking()
+            .Where(x => !x.IsDeleted && !x.Nonconformity.IsDeleted)
             .Include(x => x.Nonconformity).ThenInclude(x => x.Period)
             .Include(x => x.Nonconformity).ThenInclude(x => x.Process)
             .Include(x => x.AssignedEmployee)

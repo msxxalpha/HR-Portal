@@ -3,11 +3,14 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "پیش‌نمایش دوره ممیزی";
     var canEditPeriod = Model.Status == QualityAuditPeriodStatuses.Draft || User.HasClaim("IsAdmin", "1");
+    var canConfirmPeriod = Model.Status == QualityAuditPeriodStatuses.Draft &&
+        (User.HasClaim("IsAdmin", "1") || User.HasClaim("Permission", "QualityAudits.Manage"));
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
     <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد دوره ممیزی · مرحله ۴ از ۴</span><h1>پیش‌نمایش و تأیید نهایی دوره</h1><p>پیش از فعال‌سازی، اطلاعات تیم و تخصیص فرایندها را کنترل کنید.</p></div><a class="qa-btn qa-btn-outline" href="/QualityAudits/Periods">بازگشت</a></section>
     <div class="qa-stepper"><span class="done">۱. اطلاعات دوره</span><i></i><span class="done">۲. اعضای تیم</span><i></i><span class="done">۳. تخصیص فرایند</span><i></i><span class="active">۴. پیش‌نمایش و تأیید</span></div>
+    @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
     @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
     <section class="qa-card">
         <h2>مشخصات دوره ممیزی</h2>
@@ -33,13 +36,38 @@
         }
         </tbody></table></div>
     </section>
-    @if(Model.Status == QualityAuditPeriodStatuses.Draft){
-    <section class="qa-card qa-confirm-card">
-        <div class="qa-alert qa-alert-warning">پس از تکمیل اطلاعات، دوره را تأیید و فعال کنید. در دوره فعال یا بسته‌شده، تأیید مجدد نمایش داده نمی‌شود.</div>
-        <form asp-action="ConfirmPeriod" method="post" class="qa-footer-actions">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Id" /><a class="qa-btn qa-btn-outline" href="/QualityAudits/ProcessAssignments/@Model.Id">بازگشت برای اصلاح</a><button type="submit" class="qa-btn qa-btn-primary" onclick="return confirm('دوره ممیزی فعال شود؟')">تأیید نهایی و فعال‌سازی دوره</button></form>
-    </section>
-    } else {
-        <section class="qa-card"><div class="qa-alert qa-alert-info">وضعیت دوره: @QualityAuditPeriodStatuses.ToPersian(Model.Status). برای مدیر سامانه امکان ویرایش اطلاعات، اعضای تیم و تخصیص فرایندها فراهم است.</div></section>
+    @if (Model.Status == QualityAuditPeriodStatuses.Draft)
+    {
+        <section class="qa-card qa-confirm-card" id="confirm-period-final">
+            <div class="qa-section-head">
+                <div>
+                    <span class="qa-eyebrow">مرحله پایانی فرایند تعریف دوره</span>
+                    <h2>تأیید نهایی دوره ممیزی</h2>
+                    <p>با تأیید نهایی، دوره فعال می‌شود و امکان ثبت عدم انطباق و انجام ممیزی بر اساس تخصیص‌های ثبت‌شده فراهم خواهد شد.</p>
+                </div>
+            </div>
+            @if (canConfirmPeriod)
+            {
+                <form asp-action="ConfirmPeriod" method="post" class="qa-footer-actions">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <a class="qa-btn qa-btn-outline" href="/QualityAudits/ProcessAssignments/@Model.Id">بازگشت برای اصلاح تخصیص‌ها</a>
+                    <button id="confirm-period-button" type="submit" class="qa-btn qa-btn-primary" style="min-width:260px;min-height:48px;font-weight:700" onclick="return confirm('اطلاعات دوره، اعضای تیم و تخصیص تمام فرایندها تأیید و دوره فعال شود؟')">
+                        تأیید نهایی و فعال‌سازی دوره
+                    </button>
+                </form>
+            }
+            else
+            {
+                <div class="qa-alert qa-alert-warning">برای تأیید و فعال‌سازی دوره، دسترسی مدیریت دوره‌های ممیزی لازم است.</div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="qa-card">
+            <div class="qa-alert qa-alert-info">وضعیت دوره: @QualityAuditPeriodStatuses.ToPersian(Model.Status). دوره فعال یا بسته‌شده است و تأیید نهایی مجدد برای آن نمایش داده نمی‌شود.</div>
+        </section>
     }
 </div>
 <script src="~/js/quality-audits.js" asp-append-version="true"></script>

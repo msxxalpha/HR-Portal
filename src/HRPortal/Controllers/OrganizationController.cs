@@ -469,6 +469,9 @@ public class OrganizationController(
             Description = "به‌روزرسانی متصدیان جایگاه «" + node.Title + "» (" + ids.Count + " نفر)"
         });
         await db.SaveChangesAsync();
+        if (node.Revision.IsFinalized)
+            await EmployeePositionAssignmentHistoryService.CaptureRevisionAsync(
+                db, node.OrganizationStructureRevisionId, DateTime.UtcNow.Date, forceNewSnapshot: true);
         return Json(new { success = true });
     }
 

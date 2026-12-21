@@ -1373,6 +1373,38 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     }
 
     [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateCauseNode(int id, int taskId, int nodeId,
+        string? title, string? description)
+    {
+        if (!ActorId.HasValue) return Forbid();
+        var task = await GetPendingTaskAsync(taskId, ActorId.Value, QualityAuditTaskTypes.RootCauseAnalysis);
+        if (task is null || task.NonconformityId != id) return Forbid();
+
+        var node = await db.QualityAuditCauseNodes.FirstOrDefaultAsync(x =>
+            x.Id == nodeId && x.NonconformityId == id && !x.IsSystemRoot);
+        if (node is null) return NotFound();
+        title = (title ?? "").Trim();
+        description = (description ?? "").Trim();
+        if (title.Length == 0 || title.Length > 300 || description.Length > 2000)
+        {
+            TempData["Error"] = "عنوان گره الزامی است و طول عنوان و شرح باید در محدوده مجاز باشد.";
+            return RedirectToAction(nameof(CauseTree), new { id, taskId });
+        }
+
+        var before = new { node.Title, node.Description };
+        node.Title = title;
+        node.Description = description;
+        await db.SaveChangesAsync();
+        var after = new { node.Title, node.Description };
+        var change = System.Text.Json.JsonSerializer.Serialize(new { Before = before, After = after });
+        await AddHistoryAsync(task.Nonconformity, ActorId, "Update6MCause",
+            task.Nonconformity.Status, task.Nonconformity.Status, change);
+        await audit.WriteAsync("ویرایش عامل درختواره 6M", "QualityAuditCauseNode", node.Id.ToString(), node.Title);
+        TempData["Success"] = "گره 6M ویرایش و تغییرات آن در تاریخچه ثبت شد.";
+        return RedirectToAction(nameof(CauseTree), new { id, taskId });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteCauseNode(int id, int taskId, int nodeId)
     {
         if (!ActorId.HasValue) return Forbid();

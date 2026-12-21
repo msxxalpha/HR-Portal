@@ -156,7 +156,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .Include(x => x.Nonconformity).ThenInclude(x => x.ResponsibleEmployee)
             .Include(x => x.Nonconformity).ThenInclude(x => x.SubmittedByEmployee)
             .FirstOrDefaultAsync(x => x.Id == taskId && x.AssignedEmployeeId == actorId &&
-                x.TaskType == taskType && x.Status == "Pending");
+                x.TaskType == taskType && x.Status == "Pending" && !x.Nonconformity.IsDeleted);
     }
 
     private async Task AddHistoryAsync(QualityAuditNonconformity nc, int? actorId, string action,
@@ -1152,6 +1152,8 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var nc = await LoadNonconformityDetailsAsync(id);
         if (nc is null) return NotFound();
         var actor = ActorId;
+        var canManageRecords = await CanManageNonconformityAsync(id);
+        if (nc.IsDeleted && !canManageRecords) return NotFound();
         var allowed = IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage") ||
             User.HasClaim("Permission", "QualityAudits.Reports") ||
             (actor.HasValue && (nc.SubmittedByEmployeeId == actor || nc.ResponsibleEmployeeId == actor || nc.DelegatedToEmployeeId == actor ||
@@ -1177,6 +1179,12 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
              await db.QualityAuditProcessAssignments.AnyAsync(a => a.PeriodId == nc.PeriodId &&
                  a.ProcessId == nc.ProcessId && a.Auditors.Any(m => m.PeriodMember.EmployeeId == ActorId.Value)));
         ViewBag.IsLeadAuditor = ActorId.HasValue && await IsLeadAuditorForNonconformityAsync(id, ActorId.Value);
+        ViewBag.CanManageRecords = canManageRecords;
+        ViewBag.IsDeleted = nc.IsDeleted;
+        ViewBag.ActionEmployees = canManageRecords ? await ActiveStructureEmployeesAsync() : [];
+        ViewBag.ReviewRounds = await db.QualityAuditReviewRounds.AsNoTracking()
+            .Include(x => x.SubmittedByEmployee).Include(x => x.ReviewedByEmployee).Include(x => x.Reason)
+            .Where(x => x.NonconformityId == id).OrderByDescending(x => x.RoundNumber).ToListAsync();
         ViewBag.TodayIran = MonthlyPerformanceService.NowIran().Date;
         return View(nc);
     }
@@ -1439,19 +1447,93 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
     }
 
     [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeleteRootCauseAction(int id, int taskId, int actionId, string actionType)
+    public async Task<IActionResult> SaveRootCauseAction(int id, int actionId, string actionType,
+        string? title, string? description, string? startDateJalali, string? endDateJalali,
+        int assignedEmployeeId, int? taskId = null)
     {
         if (!ActorId.HasValue) return Forbid();
-        var task = await GetPendingTaskAsync(taskId, ActorId.Value, QualityAuditTaskTypes.RootCauseAnalysis);
-        if (task is null || task.NonconformityId != id) return Forbid();
-        var item = await db.QualityAuditActions.FirstOrDefaultAsync(x =>
-            x.Id == actionId && x.NonconformityId == id && x.ActionType == actionType);
+        var canManage = await CanManageNonconformityAsync(id);
+        var task = taskId.HasValue
+            ? await GetPendingTaskAsync(taskId.Value, ActorId.Value, QualityAuditTaskTypes.RootCauseAnalysis)
+            : null;
+        if (!canManage && (task is null || task.NonconformityId != id)) return Forbid();
+        if (actionType is not (QualityAuditActionTypes.Reactive or QualityAuditActionTypes.Corrective))
+            return BadRequest();
+
+        var item = await db.QualityAuditActions.Include(x => x.Nonconformity)
+            .FirstOrDefaultAsync(x => x.Id == actionId && x.NonconformityId == id && !x.IsDeleted);
         if (item is null) return NotFound();
-        db.QualityAuditActions.Remove(item);
+        if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
+            return Forbid();
+        if (string.IsNullOrWhiteSpace(title) ||
+            !PersianDateService.TryParse(startDateJalali, out var start) ||
+            !PersianDateService.TryParse(endDateJalali, out var end) || end.Date < start.Date ||
+            !(await ActiveStructureEmployeeIdsAsync()).Contains(assignedEmployeeId))
+        {
+            TempData["Error"] = "عنوان اقدام، تاریخ‌های شمسی معتبر و مسئول فعال در ساختار سازمانی را بررسی کنید.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var before = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            item.ActionType, item.Title, item.Description, item.StartDate, item.EndDate, item.AssignedEmployeeId
+        });
+        item.ActionType = actionType;
+        item.Title = title.Trim();
+        item.Description = (description ?? "").Trim();
+        item.StartDate = start.Date;
+        item.EndDate = end.Date;
+        item.AssignedEmployeeId = assignedEmployeeId;
+        item.ReviewStatus = QualityAuditActionReviewStatuses.Pending;
+        item.ReviewComment = null;
+        item.ReviewedByEmployeeId = null;
+        item.ReviewedAtUtc = null;
+        item.ExtensionUsed = false;
+        item.ExtendedEndDate = null;
         await db.SaveChangesAsync();
-        await audit.WriteAsync("حذف اقدام " + (actionType == QualityAuditActionTypes.Reactive ? "واکنشی" : "اصلاحی"),
-            "QualityAuditAction", actionId.ToString(), item.Title);
-        return RedirectToAction(nameof(RootCauseActions), new { id, taskId, actionType });
+        var after = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            item.ActionType, item.Title, item.Description, item.StartDate, item.EndDate, item.AssignedEmployeeId
+        });
+        var auditText = "قبل: " + before + " | بعد: " + after;
+        if (auditText.Length > 1950) auditText = auditText[..1950];
+        await AddHistoryAsync(item.Nonconformity, ActorId, "EditCorrectiveAction", item.Nonconformity.Status,
+            item.Nonconformity.Status, auditText);
+        await audit.WriteAsync("ویرایش اقدام برنامه ممیزی", "QualityAuditAction", item.Id.ToString(), item.Title);
+        TempData["Success"] = "اقدام با حفظ سابقه قبلی و ثبت تغییرات ویرایش شد.";
+        return taskId.HasValue && task is not null
+            ? RedirectToAction(nameof(RootCauseActions), new { id, taskId = taskId.Value, actionType })
+            : RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteRootCauseAction(int id, int actionId, string actionType,
+        int? taskId = null, string? reason = null)
+    {
+        if (!ActorId.HasValue) return Forbid();
+        var canManage = await CanManageNonconformityAsync(id);
+        var task = taskId.HasValue
+            ? await GetPendingTaskAsync(taskId.Value, ActorId.Value, QualityAuditTaskTypes.RootCauseAnalysis)
+            : null;
+        if (!canManage && (task is null || task.NonconformityId != id)) return Forbid();
+
+        var item = await db.QualityAuditActions.Include(x => x.Nonconformity).FirstOrDefaultAsync(x =>
+            x.Id == actionId && x.NonconformityId == id && x.ActionType == actionType && !x.IsDeleted);
+        if (item is null) return NotFound();
+        if (item.Nonconformity.Status is QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview)
+            return Forbid();
+        item.IsDeleted = true;
+        item.DeletedAtUtc = DateTime.UtcNow;
+        item.DeletedByEmployeeId = ActorId.Value;
+        item.DeletionReason = string.IsNullOrWhiteSpace(reason) ? "حذف نرم توسط مدیر/سرممیز یا کاربر مسئول اصلاح" : reason.Trim();
+        await db.SaveChangesAsync();
+        await AddHistoryAsync(item.Nonconformity, ActorId, "SoftDeleteCorrectiveAction",
+            item.ReviewStatus, "Deleted", item.Title + " — " + item.DeletionReason);
+        await audit.WriteAsync("حذف نرم اقدام برنامه ممیزی با حفظ سوابق", "QualityAuditAction", actionId.ToString(), item.Title);
+        TempData["Success"] = "اقدام از برنامه جاری خارج شد و سابقه آن حفظ گردید.";
+        return taskId.HasValue && task is not null
+            ? RedirectToAction(nameof(RootCauseActions), new { id, taskId = taskId.Value, actionType })
+            : RedirectToAction(nameof(Details), new { id });
     }
 
     [HttpGet, Authorize(Policy = "Workflow.Inbox")]
@@ -1485,23 +1567,177 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (task is null || task.NonconformityId != id) return NotFound();
         var causeCount = await db.QualityAuditCauseNodes.CountAsync(x => x.NonconformityId == id && !x.IsSystemRoot);
         var whyCount = await db.QualityAuditWhys.CountAsync(x => x.NonconformityId == id);
-        var reactiveCount = await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id && x.ActionType == QualityAuditActionTypes.Reactive);
-        var correctiveCount = await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id && x.ActionType == QualityAuditActionTypes.Corrective);
+        var reactiveCount = await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id && x.ActionType == QualityAuditActionTypes.Reactive && !x.IsDeleted);
+        var correctiveCount = await db.QualityAuditActions.CountAsync(x => x.NonconformityId == id && x.ActionType == QualityAuditActionTypes.Corrective && !x.IsDeleted);
         if (causeCount == 0 || whyCount != 5 || reactiveCount == 0 || correctiveCount == 0)
         {
             TempData["Error"] = "اطلاعات تحلیل علل و اقدامات کامل نیست.";
             return RedirectToAction(nameof(RootCausePreview), new { id, taskId });
         }
+
         var nc = task.Nonconformity;
         var from = nc.Status;
-        task.Status = "Completed"; task.CompletedAtUtc = DateTime.UtcNow; task.Comment = (comment ?? "").Trim();
-        nc.Status = QualityAuditNonconformityStatuses.Open;
+        await using var tx = await db.Database.BeginTransactionAsync();
+        task.Status = "Completed";
+        task.CompletedAtUtc = DateTime.UtcNow;
+        task.Comment = (comment ?? "").Trim();
+        nc.Status = QualityAuditNonconformityStatuses.AwaitingLeadReview;
         nc.PlanSubmittedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-        await AddHistoryAsync(nc, ActorId, "SubmitRootCauseAndActions", from, nc.Status, comment);
-        await audit.WriteAsync("ثبت تحلیل علل و برنامه اقدام عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
-        TempData["Success"] = "تحلیل علل و برنامه اقدامات واکنشی و اصلاحی ثبت و نهایی شد.";
+
+        if (!await CreateRootCauseReviewRoundAsync(nc, ActorId.Value, comment))
+        {
+            await tx.RollbackAsync();
+            TempData["Error"] = "برای این دوره سرممیز کارمند و قابل ارجاع در کارتابل تعریف نشده است. ابتدا عضویت سرممیز را اصلاح کنید.";
+            return RedirectToAction(nameof(RootCausePreview), new { id, taskId });
+        }
+
+        await AddHistoryAsync(nc, ActorId, "SubmitRootCauseForLeadReview", from, nc.Status,
+            "ارسال بسته تحلیل و برنامه اقدام به سرممیز. " + (comment ?? "").Trim());
+        await tx.CommitAsync();
+        await audit.WriteAsync("ارسال تحلیل علل و برنامه اقدام برای بررسی سرممیز", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
+        TempData["Success"] = "بسته تحلیل و برنامه اقدام برای بررسی به کارتابل سرممیز دوره ارسال شد.";
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpGet, Authorize(Policy = "Workflow.Inbox")]
+    public async Task<IActionResult> ReviewRootCause(int id, int taskId)
+    {
+        if (!ActorId.HasValue) return Forbid();
+        var task = await GetPendingTaskAsync(taskId, ActorId.Value, QualityAuditTaskTypes.RootCauseReview);
+        if (task is null || task.NonconformityId != id ||
+            !await IsLeadAuditorForNonconformityAsync(id, ActorId.Value)) return NotFound();
+        var round = await db.QualityAuditReviewRounds.AsNoTracking()
+            .Include(x => x.SubmittedByEmployee)
+            .FirstOrDefaultAsync(x => x.NonconformityId == id && x.Status == "Pending");
+        if (round is null) return NotFound();
+
+        return View(new QualityAuditReviewVm
+        {
+            Task = task, Nonconformity = task.Nonconformity, Round = round,
+            CauseNodes = await db.QualityAuditCauseNodes.AsNoTracking().Where(x => x.NonconformityId == id)
+                .OrderBy(x => x.SortOrder).ToListAsync(),
+            Whys = await db.QualityAuditWhys.AsNoTracking().Where(x => x.NonconformityId == id)
+                .OrderBy(x => x.WhyNumber).ToListAsync(),
+            Actions = await db.QualityAuditActions.AsNoTracking().Include(x => x.AssignedEmployee)
+                .Where(x => x.NonconformityId == id && !x.IsDeleted)
+                .OrderBy(x => x.ActionType).ThenBy(x => x.StartDate).ToListAsync(),
+            Reasons = await db.QualityAuditReviewReasons.AsNoTracking().Where(x => x.IsActive)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync()
+        });
+    }
+
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DecideRootCauseReview(int id, int taskId, string decision,
+        int? reasonId, string? comment)
+    {
+        if (!ActorId.HasValue || decision is not ("Approved" or "Rejected")) return Forbid();
+        var task = await GetPendingTaskAsync(taskId, ActorId.Value, QualityAuditTaskTypes.RootCauseReview);
+        if (task is null || task.NonconformityId != id ||
+            !await IsLeadAuditorForNonconformityAsync(id, ActorId.Value)) return Forbid();
+        var round = await db.QualityAuditReviewRounds
+            .FirstOrDefaultAsync(x => x.NonconformityId == id && x.Status == "Pending");
+        if (round is null) return NotFound();
+
+        QualityAuditReviewReason? reason = null;
+        if (decision == "Rejected")
+        {
+            reason = reasonId.HasValue
+                ? await db.QualityAuditReviewReasons.FirstOrDefaultAsync(x => x.Id == reasonId.Value && x.IsActive)
+                : null;
+            if (reason is null)
+            {
+                TempData["Error"] = "برای عدم تأیید، انتخاب علت از فهرست دلایل فعال الزامی است.";
+                return RedirectToAction(nameof(ReviewRootCause), new { id, taskId });
+            }
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var nc = task.Nonconformity;
+        var from = nc.Status;
+        round.Status = decision;
+        round.ReviewedByEmployeeId = ActorId.Value;
+        round.ReviewedAtUtc = DateTime.UtcNow;
+        round.ReasonId = reason?.Id;
+        round.ReasonTitleSnapshot = reason?.Title ?? "";
+        round.ReviewerComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        task.Status = "Completed";
+        task.CompletedAtUtc = DateTime.UtcNow;
+        task.Comment = (decision == "Approved" ? "تأیید سرممیز" : "عدم تأیید: " + reason!.Title) +
+            (string.IsNullOrWhiteSpace(comment) ? "" : " — " + comment.Trim());
+
+        if (decision == "Approved")
+        {
+            nc.Status = QualityAuditNonconformityStatuses.ReviewApproved;
+        }
+        else
+        {
+            nc.Status = QualityAuditNonconformityStatuses.AwaitingRootCause;
+            db.QualityAuditTasks.Add(new QualityAuditTask
+            {
+                NonconformityId = id,
+                AssignedEmployeeId = round.SubmittedByEmployeeId,
+                AssignedByEmployeeId = ActorId.Value,
+                TaskType = QualityAuditTaskTypes.RootCauseAnalysis,
+                Status = "Pending",
+                Comment = "بازگشت برای بازنگری. علت: " + reason!.Title,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        await db.SaveChangesAsync();
+        var historyComment = decision == "Rejected"
+            ? "علت عدم تأیید: " + reason!.Title + "؛ ملاحظات سرممیز: " + (comment ?? "")
+            : "بسته تحلیل علل و برنامه اقدام توسط سرممیز تأیید شد. ملاحظات: " + (comment ?? "");
+        await AddHistoryAsync(nc, ActorId, decision == "Approved" ? "RootCauseReviewApproved" : "RootCauseReviewReturned",
+            from, nc.Status, historyComment);
+        await tx.CommitAsync();
+        await audit.WriteAsync(decision == "Approved" ? "تأیید بسته تحلیل علل توسط سرممیز" : "بازگشت بسته تحلیل علل برای بازنگری",
+            "QualityAuditNonconformity", id.ToString(), "دور " + round.RoundNumber + " · " + (reason?.Title ?? decision));
+        TempData["Success"] = decision == "Approved"
+            ? "تحلیل علل و برنامه اقدام تأیید شد."
+            : "بسته برای اصلاح به کارتابل همان کاربری که آن را ارسال کرده بود بازگردانده شد.";
+        return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpGet, Authorize(Policy = "QualityAudits.Manage")]
+    public async Task<IActionResult> ReviewReasons()
+    {
+        return View(await db.QualityAuditReviewReasons.AsNoTracking()
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Title).ToListAsync());
+    }
+
+    [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveReviewReason(int id, string? title, int sortOrder)
+    {
+        title = (title ?? "").Trim();
+        if (title.Length == 0 || title.Length > 200 ||
+            await db.QualityAuditReviewReasons.AnyAsync(x => x.Id != id && x.Title == title))
+        {
+            TempData["Error"] = "عنوان علت عدم تأیید الزامی است و نباید تکراری باشد.";
+            return RedirectToAction(nameof(ReviewReasons));
+        }
+        var item = id == 0 ? new QualityAuditReviewReason() :
+            await db.QualityAuditReviewReasons.FirstOrDefaultAsync(x => x.Id == id)
+            ?? throw new InvalidOperationException("علت عدم تأیید یافت نشد.");
+        item.Title = title; item.SortOrder = sortOrder; item.IsActive = true;
+        if (id == 0) db.QualityAuditReviewReasons.Add(item);
+        await db.SaveChangesAsync();
+        await audit.WriteAsync(id == 0 ? "افزودن علت عدم تأیید ممیزی" : "ویرایش علت عدم تأیید ممیزی",
+            "QualityAuditReviewReason", item.Id.ToString(), item.Title);
+        TempData["Success"] = "علت عدم تأیید ذخیره شد.";
+        return RedirectToAction(nameof(ReviewReasons));
+    }
+
+    [HttpPost, Authorize(Policy = "QualityAudits.Manage"), ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeactivateReviewReason(int id)
+    {
+        var item = await db.QualityAuditReviewReasons.FirstOrDefaultAsync(x => x.Id == id);
+        if (item is null) return NotFound();
+        item.IsActive = false;
+        await db.SaveChangesAsync();
+        await audit.WriteAsync("غیرفعال‌سازی علت عدم تأیید ممیزی", "QualityAuditReviewReason", id.ToString(), item.Title);
+        TempData["Success"] = "علت غیرفعال شد؛ سوابق قبلی با عنوان ذخیره‌شده حفظ می‌شوند.";
+        return RedirectToAction(nameof(ReviewReasons));
     }
 
     [HttpGet, Authorize(Policy = "QualityAudits.Reports")]
@@ -1527,6 +1763,61 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         ViewBag.ActionTotal = actionRows.Count;
         return View(rows);
     }
+    private async Task<bool> CanManageNonconformityAsync(int id)
+    {
+        if (IsAdmin || User.HasClaim("Permission", "QualityAudits.Manage")) return true;
+        return ActorId.HasValue && await IsLeadAuditorForNonconformityAsync(id, ActorId.Value);
+    }
+
+    private async Task<bool> CreateRootCauseReviewRoundAsync(QualityAuditNonconformity nc,
+        int submittedByEmployeeId, string? submissionComment)
+    {
+        var leadEmployeeId = await db.QualityAuditPeriodMembers.AsNoTracking()
+            .Where(x => x.PeriodId == nc.PeriodId && x.IsLeadAuditor && x.EmployeeId.HasValue)
+            .Select(x => x.EmployeeId).FirstOrDefaultAsync();
+        if (!leadEmployeeId.HasValue) return false;
+
+        var roundNumber = await db.QualityAuditReviewRounds
+            .Where(x => x.NonconformityId == nc.Id)
+            .Select(x => x.RoundNumber).DefaultIfEmpty(0).MaxAsync() + 1;
+        var causes = await db.QualityAuditCauseNodes.AsNoTracking()
+            .Where(x => x.NonconformityId == nc.Id)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .Select(x => new { x.Id, x.ParentId, x.RootKey, x.Title, x.Description, x.IsSystemRoot, x.SortOrder })
+            .ToListAsync();
+        var whys = await db.QualityAuditWhys.AsNoTracking()
+            .Where(x => x.NonconformityId == nc.Id)
+            .OrderBy(x => x.WhyNumber).Select(x => new { x.WhyNumber, x.Explanation }).ToListAsync();
+        var actions = await db.QualityAuditActions.AsNoTracking()
+            .Where(x => x.NonconformityId == nc.Id && !x.IsDeleted)
+            .OrderBy(x => x.ActionType).ThenBy(x => x.StartDate).ThenBy(x => x.Id)
+            .Select(x => new { x.Id, x.ActionType, x.Title, x.Description, x.StartDate, x.EndDate, x.AssignedEmployeeId, x.Status })
+            .ToListAsync();
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            CapturedAtUtc = DateTime.UtcNow, NonconformityId = nc.Id,
+            CauseNodes = causes, FiveWhy = whys, Actions = actions
+        });
+
+        db.QualityAuditReviewRounds.Add(new QualityAuditReviewRound
+        {
+            NonconformityId = nc.Id, RoundNumber = roundNumber,
+            SubmittedByEmployeeId = submittedByEmployeeId, SubmittedAtUtc = DateTime.UtcNow,
+            Status = "Pending",
+            SubmissionComment = string.IsNullOrWhiteSpace(submissionComment) ? null : submissionComment.Trim(),
+            SnapshotJson = snapshot
+        });
+        db.QualityAuditTasks.Add(new QualityAuditTask
+        {
+            NonconformityId = nc.Id, AssignedEmployeeId = leadEmployeeId.Value,
+            AssignedByEmployeeId = submittedByEmployeeId, TaskType = QualityAuditTaskTypes.RootCauseReview,
+            Status = "Pending", Comment = "بررسی بسته تحلیل و برنامه اقدام؛ دور " + roundNumber,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        return true;
+    }
+
     private async Task<bool> IsLeadAuditorAsync(int periodId, int employeeId) =>
         await db.QualityAuditPeriodMembers.AnyAsync(m => m.PeriodId == periodId && m.EmployeeId == employeeId && m.IsLeadAuditor);
 

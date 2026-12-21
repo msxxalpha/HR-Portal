@@ -187,6 +187,7 @@ public class WorkflowController(
             .Include(x => x.Nonconformity).ThenInclude(x => x.SubmittedByEmployee)
             .Include(x => x.Nonconformity).ThenInclude(x => x.OrganizationNode)
             .Include(x => x.AssignedEmployee)
+            .Include(x => x.AssignedByEmployee)
             .OrderByDescending(x => x.CreatedAtUtc)
             .ToListAsync();
 
@@ -215,8 +216,8 @@ public class WorkflowController(
                 WorkflowTitle = "مدیریت فرایند ممیزی",
                 EntityType = "QualityAudit",
                 EntityId = task.Nonconformity.NonconformityCode,
-                RequesterName = task.Nonconformity.SubmittedByEmployee.FirstName + " " + task.Nonconformity.SubmittedByEmployee.LastName,
-                RequesterPersonnelNumber = task.Nonconformity.SubmittedByEmployee.PersonnelNumber,
+                RequesterName = task.AssignedByEmployee.FirstName + " " + task.AssignedByEmployee.LastName,
+                RequesterPersonnelNumber = task.AssignedByEmployee.PersonnelNumber,
                 StepTitle = taskLabel,
                 PositionTitle = task.Nonconformity.OrganizationNode.Title,
                 CurrentStepTitle = taskLabel,
@@ -249,8 +250,8 @@ public class WorkflowController(
                 WorkflowTitle = "مدیریت فرایند ممیزی",
                 EntityType = "QualityAudit",
                 EntityId = task.Nonconformity.NonconformityCode,
-                RequesterName = task.Nonconformity.SubmittedByEmployee.FirstName + " " + task.Nonconformity.SubmittedByEmployee.LastName,
-                RequesterPersonnelNumber = task.Nonconformity.SubmittedByEmployee.PersonnelNumber,
+                RequesterName = task.AssignedByEmployee.FirstName + " " + task.AssignedByEmployee.LastName,
+                RequesterPersonnelNumber = task.AssignedByEmployee.PersonnelNumber,
                 StepTitle = taskLabel,
                 PositionTitle = task.Nonconformity.OrganizationNode.Title,
                 CurrentStepTitle = task.Nonconformity.Status,

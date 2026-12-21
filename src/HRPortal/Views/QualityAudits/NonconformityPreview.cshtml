@@ -2,6 +2,8 @@
 @{
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "پیش‌نمایش عدم انطباق";
+    var exampleTitles = ViewBag.ExampleTitles as List<string> ?? [];
+    var attachments = ViewBag.Attachments as List<QualityAuditAttachmentInfo> ?? [];
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
@@ -25,6 +27,31 @@
             <span class="qa-flag">احتمال وقوع در سایر محصولات: @(Model.PotentialOtherProducts?"بله":"خیر")</span>
             <span class="qa-flag">احتمال وقوع در سایر فرایندها: @(Model.PotentialOtherProcesses?"بله":"خیر")</span>
         </div>
+    </section>
+    @if (exampleTitles.Count > 0)
+    {
+        <section class="qa-card">
+            <h2>مصادیق عدم انطباق</h2>
+            <ol>
+                @foreach (var title in exampleTitles) { <li>@title</li> }
+            </ol>
+        </section>
+    }
+    <section class="qa-card">
+        <h2>پیوست‌های عدم انطباق</h2>
+        @if (attachments.Count == 0)
+        {
+            <p class="qa-muted">فایلی پیوست نشده است.</p>
+        }
+        else
+        {
+            <ul>
+                @foreach (var attachment in attachments)
+                {
+                    <li><a asp-action="DownloadNonconformityAttachment" asp-route-id="@attachment.Id">@attachment.OriginalFileName</a></li>
+                }
+            </ul>
+        }
     </section>
     <section class="qa-card qa-confirm-card">
         <div class="qa-alert qa-alert-info">با ثبت نهایی، عدم انطباق در فهرست ثبت‌شده قرار می‌گیرد و یک وظیفه در کارتابل مسئول مغایرت برای ارجاع به یکی از کارکنان زیرمجموعه او ایجاد می‌شود.</div>

@@ -342,7 +342,7 @@ BEGIN
         ReasonTitleSnapshot nvarchar(200) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_ReasonTitle DEFAULT N'',
         SubmissionComment nvarchar(2000) NULL,
         ReviewerComment nvarchar(2000) NULL,
-        SnapshotJson nvarchar(max) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_Snapshot DEFAULT N'{}',
+        SnapshotJson nvarchar(max) NOT NULL CONSTRAINT DF_QualityAuditReviewRounds_Snapshot DEFAULT N'{{}}',
         CONSTRAINT FK_QualityAuditReviewRounds_NC FOREIGN KEY(NonconformityId) REFERENCES dbo.QualityAuditNonconformities(Id),
         CONSTRAINT FK_QualityAuditReviewRounds_Submitter FOREIGN KEY(SubmittedByEmployeeId) REFERENCES dbo.Employees(Id),
         CONSTRAINT FK_QualityAuditReviewRounds_Reviewer FOREIGN KEY(ReviewedByEmployeeId) REFERENCES dbo.Employees(Id),

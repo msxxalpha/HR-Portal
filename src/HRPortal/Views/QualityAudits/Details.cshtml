@@ -51,13 +51,13 @@
     {
         <div class="qa-alert qa-alert-info">بسته تحلیل و برنامه اقدام به کارتابل سرممیز ارسال شده است. تا پایان بررسی، اطلاعات بسته قابل ویرایش نیست.</div>
     }
-    @if (Model.Status == QualityAuditNonconformityStatuses.AwaitingRootCause)
+    @if (Model.Status is QualityAuditNonconformityStatuses.AwaitingRootCause or QualityAuditNonconformityStatuses.ReviewRejected)
     {
-        <div class="qa-alert qa-alert-warning">بسته برای بازنگری به کارتابل ارسال‌کننده قبلی برگشت داده شده است. اصلاحات باید از همان وظیفه کارتابل انجام و دوباره برای سرممیز ارسال شود.</div>
+        <div class="qa-alert qa-alert-warning">بسته توسط سرممیز عدم تأیید شده و برای بازنگری به کارتابل ارسال‌کننده قبلی برگشت داده شده است. علت و ملاحظات سرممیز را در سوابق بررسی ببینید؛ پس از اصلاح، بسته را دوباره ارسال کنید.</div>
     }
     @if (Model.Status == QualityAuditNonconformityStatuses.ReviewApproved)
     {
-        <div class="qa-alert qa-alert-success">بسته تحلیل علل و برنامه اقدام توسط سرممیز بررسی و تأیید شده است. اکنون ارزیابی اثربخشی اقدامات قابل انجام است.</div>
+        <div class="qa-alert qa-alert-info">بسته تحلیل علل و برنامه اقدام توسط سرممیز بررسی و تأیید شده است. اکنون ارزیابی اثربخشی اقدامات قابل انجام است.</div>
     }
 
     <section class="qa-card">

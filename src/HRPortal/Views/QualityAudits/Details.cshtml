@@ -28,7 +28,10 @@
         <div class="qa-actions">
             @if (canManageRecords && !isDeleted)
             {
-                <a class="qa-btn qa-btn-outline" href="/QualityAudits/EditNonconformity/@Model.Id">ویرایش عدم انطباق</a>
+                @if (Model.Status != QualityAuditNonconformityStatuses.AwaitingLeadReview)
+                {
+                    <a class="qa-btn qa-btn-outline" href="/QualityAudits/EditNonconformity/@Model.Id">ویرایش عدم انطباق</a>
+                }
                 <form asp-action="DeleteNonconformity" method="post" onsubmit="return confirm('عدم انطباق از فهرست جاری خارج شود؟ تمام اطلاعات و تاریخچه برای سوابق حفظ خواهد شد.')">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@Model.Id" />
@@ -166,7 +169,8 @@
                         </td>
                         <td>@(string.IsNullOrWhiteSpace(action.ReviewComment) ? "—" : action.ReviewComment)</td>
                         <td>
-                            @if (canManageRecords && !isDeleted && !action.IsDeleted)
+                            @if (canManageRecords && !isDeleted && !action.IsDeleted &&
+                                Model.Status != QualityAuditNonconformityStatuses.AwaitingLeadReview)
                             {
                                 <details class="qa-inline-editor">
                                     <summary>ویرایش اقدام</summary>

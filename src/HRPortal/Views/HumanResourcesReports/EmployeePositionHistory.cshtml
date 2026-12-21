@@ -3,9 +3,9 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["Title"] = "تاریخچه انتساب کارکنان به جایگاه‌ها";
     var noStructure = (bool?)ViewBag.NoFinalizedStructure ?? false;
-    var transferCount = Model.Rows.Count(x => x.ChangeType == "Transfer");
-    var assignedCount = Model.Rows.Count(x => x.ChangeType == "Assigned");
-    var unassignedCount = Model.Rows.Count(x => x.ChangeType == "Unassigned");
+    var transferCount = Model.TransferCount;
+    var assignedCount = Model.AssignedCount;
+    var unassignedCount = Model.UnassignedCount;
     string changeTitle(string value) => value switch
     {
         "Transfer" => "تغییر / انتقال جایگاه",
@@ -39,9 +39,9 @@
     <div class="hr-history-kpi"><span>گره‌های چندمتصدی</span><strong>@Model.MultiEmployeePositions.ToString("N0")</strong><small>بیش از یک نفر</small></div>
     <div class="hr-history-kpi"><span>کارکنان با چند انتساب</span><strong>@Model.EmployeesWithMultipleAssignments.ToString("N0")</strong><small>نیازمند بررسی</small></div>
 </section>
-<div class="muted" style="margin:0 0 12px">مبنای وضعیت: @(Model.StatusAsOf.HasValue ? HRPortal.Services.PersianDateService.Format(Model.StatusAsOf.Value) : "داده‌ای موجود نیست")</div>
+<div class="muted" style="margin:0 0 12px">مبنای وضعیت: تاریخ مؤثر نسخه جاری و فعال ساختار سازمانی (@(Model.StatusAsOf.HasValue ? HRPortal.Services.PersianDateService.Format(Model.StatusAsOf.Value) : "داده‌ای موجود نیست"))</div>
 <section class="hr-history-kpis">
-    <div class="hr-history-kpi"><span>کل تغییرات</span><strong id="historyTotalCount">@Model.Rows.Count.ToString("N0")</strong><small>پس از اعمال فیلترها</small></div>
+    <div class="hr-history-kpi"><span>کل تغییرات</span><strong id="historyTotalCount">@Model.TotalChangesCount.ToString("N0")</strong><small>پس از اعمال فیلتر کارمند، جایگاه و تاریخ</small></div>
     <div class="hr-history-kpi"><span>انتقال / تغییر جایگاه</span><strong id="historyTransferCount">@transferCount.ToString("N0")</strong><small>جایگاه قبلی به جایگاه جدید</small></div>
     <div class="hr-history-kpi"><span>شروع انتساب</span><strong id="historyAssignedCount">@assignedCount.ToString("N0")</strong><small>انتساب جدید به جایگاه</small></div>
     <div class="hr-history-kpi"><span>پایان انتساب</span><strong id="historyUnassignedCount">@unassignedCount.ToString("N0")</strong><small>خروج از جایگاه قبلی</small></div>
@@ -49,7 +49,7 @@
 
 <section class="card hr-history-filter-card">
     <div class="section-head">
-        <div><h3>فیلترهای گزارش</h3><span class="muted">فیلترها بر روی همه سوابق نسخه‌های نهایی‌شده اعمال می‌شوند.</span></div>
+        <div><h3>فیلترهای گزارش</h3><span class="muted">فیلتر کارمند، جایگاه و بازه تاریخ بر روی همه رویدادها اعمال می‌شود؛ نوع تغییر فقط فهرست را محدود می‌کند و چهار شاخص، مجموع هر نوع رویداد را نشان می‌دهند.</span></div>
     </div>
     <form method="get" action="/HumanResourcesReports/EmployeePositionHistory" class="hr-history-filters">
         <label>کارمند
@@ -222,9 +222,6 @@
             else if (type === "Unassigned") counts.unassigned++;
         });
 
-        Object.keys(counters).forEach(key => {
-            if (counters[key]) counters[key].textContent = counts[key].toLocaleString("fa-IR");
-        });
         if (visibleCount) visibleCount.textContent = counts.total.toLocaleString("fa-IR") + " رکورد";
         if (tableWrap) tableWrap.hidden = counts.total === 0;
         if (noMatches) noMatches.hidden = counts.total !== 0;

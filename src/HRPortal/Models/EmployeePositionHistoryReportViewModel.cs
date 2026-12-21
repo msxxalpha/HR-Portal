@@ -14,6 +14,10 @@ public sealed class EmployeePositionHistoryReportViewModel
     public int VacantPositions { get; set; }
     public int TotalEmployees { get; set; }
     public int UnassignedEmployees { get; set; }
+    public int TotalChangesCount { get; set; }
+    public int TransferCount { get; set; }
+    public int AssignedCount { get; set; }
+    public int UnassignedCount { get; set; }
     public int MultiEmployeePositions { get; set; }
     public int EmployeesWithMultipleAssignments { get; set; }
     public double AssignmentCoveragePercent { get; set; }

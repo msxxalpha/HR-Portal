@@ -39,15 +39,22 @@ public class HumanResourcesReportsController(HRPortalDbContext db) : Controller
    model.AssignmentCoveragePercent=model.TotalEmployees==0?0:100d*assigned/model.TotalEmployees;
    model.PositionOccupancyPercent=model.TotalActivePositions==0?0:100d*model.OccupiedPositions/model.TotalActivePositions;
   }
+  await EmployeePositionAssignmentHistoryService.BackfillMissingRevisionsAsync(db);
   var q=db.EmployeePositionAssignmentEvents.AsNoTracking().AsQueryable();
   if(employeeId.HasValue)q=q.Where(x=>x.EmployeeId==employeeId.Value);
-  if(changeType is "Transfer" or "Assigned" or "Unassigned")q=q.Where(x=>x.EventType==changeType);
   if(from.HasValue)q=q.Where(x=>x.EffectiveDate>=from.Value);
   if(to.HasValue)q=q.Where(x=>x.EffectiveDate<=to.Value);
-  var events=await q.OrderByDescending(x=>x.OccurredAtUtc).Take(5000).ToListAsync(cancellationToken);
+  var events=await q.OrderByDescending(x=>x.OccurredAtUtc).ThenByDescending(x=>x.Id).ToListAsync(cancellationToken);
   IEnumerable<EmployeePositionAssignmentEvent> filtered=events;
   if(!string.IsNullOrWhiteSpace(model.Position)){var term=model.Position;filtered=filtered.Where(x=>x.FromPositionTitle.Contains(term,StringComparison.OrdinalIgnoreCase)||x.ToPositionTitle.Contains(term,StringComparison.OrdinalIgnoreCase)||x.FromPositionCode.Contains(term,StringComparison.OrdinalIgnoreCase)||x.ToPositionCode.Contains(term,StringComparison.OrdinalIgnoreCase));}
-  model.Rows=filtered.Select(x=>new EmployeePositionHistoryRow{EmployeeId=x.EmployeeId,PersonnelNumber=x.PersonnelNumberSnapshot,EmployeeName=x.EmployeeNameSnapshot,
+  var allFiltered=filtered.ToList();
+  model.TotalChangesCount=allFiltered.Count;
+  model.TransferCount=allFiltered.Count(x=>x.EventType=="Transfer");
+  model.AssignedCount=allFiltered.Count(x=>x.EventType=="Assigned");
+  model.UnassignedCount=allFiltered.Count(x=>x.EventType=="Unassigned");
+  if(changeType is "Transfer" or "Assigned" or "Unassigned")
+      allFiltered=allFiltered.Where(x=>x.EventType==changeType).ToList();
+  model.Rows=allFiltered.Select(x=>new EmployeePositionHistoryRow{EmployeeId=x.EmployeeId,PersonnelNumber=x.PersonnelNumberSnapshot,EmployeeName=x.EmployeeNameSnapshot,
    EffectiveDate=x.EffectiveDate,ChangeType=x.EventType,FromPositionCode=x.FromPositionCode,FromPositionTitle=x.FromPositionTitle,
    ToPositionCode=x.ToPositionCode,ToPositionTitle=x.ToPositionTitle,RankType=x.RankTypeSnapshot,RevisionCode=x.RevisionCodeSnapshot,
    RevisionTitle=x.RevisionTitleSnapshot,OccurredAtUtc=x.OccurredAtUtc,ActorUserName=x.ActorUserName,IsReconstructed=x.IsReconstructed}).ToList();

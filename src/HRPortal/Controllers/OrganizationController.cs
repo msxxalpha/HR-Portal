@@ -470,8 +470,8 @@ public class OrganizationController(
         });
         await db.SaveChangesAsync();
         if (node.Revision.IsFinalized)
-            await EmployeePositionAssignmentHistoryService.CaptureRevisionAsync(
-                db, node.OrganizationStructureRevisionId, DateTime.UtcNow.Date, forceNewSnapshot: true);
+            await EmployeePositionAssignmentHistoryService.CaptureCurrentRevisionChangeAsync(
+                db, node.OrganizationStructureRevisionId, User.Identity?.Name, DateTime.UtcNow.Date);
         return Json(new { success = true });
     }
 

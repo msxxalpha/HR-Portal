@@ -25,68 +25,90 @@ public static class EmployeePositionAssignmentHistoryService
     }
 
 // Legacy snapshot comparisons are explicitly marked reconstructed; CapturedAtUtc is not asserted as the real assignment-change time.
-    private static async Task BackfillReconstructedEventsAsync(HRPortalDbContext db)
+    public static async Task BackfillReconstructedEventsAsync(HRPortalDbContext db)
     {
-        var allSnapshots = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
-            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAtSnapshot).ThenBy(x => x.CapturedAtUtc)
-            .ThenBy(x => x.RevisionId).ThenBy(x => x.EmployeeId).ThenBy(x => x.PositionCode).ToListAsync();
-        var revisions = allSnapshots.GroupBy(x => x.RevisionId)
-            .Select(g =>
-            {
-                var latestBatch = g.GroupBy(x => x.SnapshotBatchId)
-                    .OrderByDescending(batch => batch.Max(x => x.CapturedAtUtc)).First();
-                var first = latestBatch.First();
-                return new { RevisionId = g.Key, CapturedAt = latestBatch.Max(x => x.CapturedAtUtc),
-                    EffectiveDate = first.EffectiveDate, FinalizedAt = first.FinalizedAtSnapshot,
-                    Code = first.RevisionCodeSnapshot, Title = first.RevisionTitleSnapshot,
-                    Rows = latestBatch.Where(x => x.EmployeeId.HasValue && x.PositionCode != "").ToList() };
-            })
-            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAt).ThenBy(x => x.RevisionId).ToList();
+        var snapshots = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .OrderBy(x => x.CapturedAtUtc).ThenBy(x => x.RevisionId)
+            .ThenBy(x => x.EmployeeId).ThenBy(x => x.PositionCode).ToListAsync();
+        var batches = snapshots
+            .GroupBy(x => new { x.RevisionId, x.SnapshotBatchId })
+            .Select(g => new SnapshotBatch(g.Key.RevisionId, g.Key.SnapshotBatchId,
+                g.Max(x => x.CapturedAtUtc), g.First().EffectiveDate, g.First().RevisionCodeSnapshot,
+                g.First().RevisionTitleSnapshot, g.ToList()))
+            .OrderBy(x => x.CapturedAtUtc).ThenBy(x => x.RevisionId).ToList();
 
-        Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> previous = new();
-        var reconstructed = new List<EmployeePositionAssignmentEvent>();
-        foreach (var revision in revisions)
+        var existingEvents = await db.EmployeePositionAssignmentEvents.AsNoTracking().ToListAsync();
+        var pending = new List<EmployeePositionAssignmentEvent>();
+        Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> previous =
+            new(StringComparer.Ordinal);
+
+        foreach (var batch in batches)
         {
-            var alreadyRecorded = await db.EmployeePositionAssignmentEvents.AnyAsync(x => x.RevisionId == revision.RevisionId);
-            var current = revision.Rows.GroupBy(x => x.EmployeeId!.Value).ToDictionary(g => g.Key,
-                g => g.ToDictionary(x => x.PositionCode, StringComparer.OrdinalIgnoreCase));
-            if (!alreadyRecorded)
+            var current = batch.Rows.Where(x => x.EmployeeId.HasValue && !string.IsNullOrWhiteSpace(x.PositionCode))
+                .GroupBy(x => x.EmployeeId!.Value)
+                .ToDictionary(g => g.Key, g => g.GroupBy(x => x.PositionCode, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g2 => g2.Key, g2 => g2.First(), StringComparer.OrdinalIgnoreCase));
+
+            foreach (var employeeId in previous.Keys.Union(current.Keys).Distinct())
             {
-                foreach (var employeeId in previous.Keys.Union(current.Keys).Distinct())
+                var oldPositions = previous.GetValueOrDefault(employeeId)
+                    ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+                var newPositions = current.GetValueOrDefault(employeeId)
+                    ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+                var removed = oldPositions.Where(x => !newPositions.ContainsKey(x.Key)).Select(x => x.Value)
+                    .OrderBy(x => x.PositionCode).ToList();
+                var added = newPositions.Where(x => !oldPositions.ContainsKey(x.Key)).Select(x => x.Value)
+                    .OrderBy(x => x.PositionCode).ToList();
+                if (removed.Count == 0 && added.Count == 0) continue;
+
+                var person = newPositions.Values.FirstOrDefault() ?? oldPositions.Values.FirstOrDefault();
+                if (person is null) continue;
+
+                void Add(string type, EmployeePositionAssignmentSnapshot? from, EmployeePositionAssignmentSnapshot? to)
                 {
-                    var oldPositions = previous.GetValueOrDefault(employeeId) ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
-                    var newPositions = current.GetValueOrDefault(employeeId) ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
-                    var removed = oldPositions.Where(x => !newPositions.ContainsKey(x.Key)).Select(x => x.Value).OrderBy(x => x.PositionCode).ToList();
-                    var added = newPositions.Where(x => !oldPositions.ContainsKey(x.Key)).Select(x => x.Value).OrderBy(x => x.PositionCode).ToList();
-                    var person = newPositions.Values.FirstOrDefault() ?? oldPositions.Values.FirstOrDefault();
-                    if (person is null) continue;
-                    void Add(string type, EmployeePositionAssignmentSnapshot? from, EmployeePositionAssignmentSnapshot? to)
+                    var fromCode = from?.PositionCode ?? "";
+                    var toCode = to?.PositionCode ?? "";
+                    // A live event captured during finalization can be a few seconds newer
+                    // than its snapshot. Match that event before creating a reconstructed duplicate.
+                    var exists = existingEvents.Any(e => e.RevisionId == batch.RevisionId &&
+                        e.EmployeeId == employeeId && e.EventType == type &&
+                        e.FromPositionCode == fromCode && e.ToPositionCode == toCode &&
+                        Math.Abs((e.OccurredAtUtc - batch.CapturedAtUtc).TotalSeconds) <= 30);
+                    if (exists) return;
+                    var item = new EmployeePositionAssignmentEvent
                     {
-                        reconstructed.Add(new EmployeePositionAssignmentEvent {
-                            RevisionId = revision.RevisionId, RevisionCodeSnapshot = revision.Code ?? "",
-                            RevisionTitleSnapshot = revision.Title ?? "", EffectiveDate = revision.EffectiveDate,
-                            // CapturedAt is only a reconstruction anchor, not proof of the real change time.
-                            OccurredAtUtc = revision.CapturedAt, EmployeeId = employeeId,
-                            PersonnelNumberSnapshot = person.PersonnelNumberSnapshot, EmployeeNameSnapshot = person.EmployeeNameSnapshot,
-                            EventType = type, FromPositionCode = from?.PositionCode ?? "", FromPositionTitle = from?.PositionTitle ?? "",
-                            ToPositionCode = to?.PositionCode ?? "", ToPositionTitle = to?.PositionTitle ?? "",
-                            RankTypeSnapshot = to?.RankType ?? from?.RankType ?? "", ActorUserName = "", IsReconstructed = true
-                        });
-                    }
-                    var paired = Math.Min(removed.Count, added.Count);
-                    for (var i = 0; i < paired; i++) Add("Transfer", removed[i], added[i]);
-                    for (var i = paired; i < added.Count; i++) Add("Assigned", null, added[i]);
-                    for (var i = paired; i < removed.Count; i++) Add("Unassigned", removed[i], null);
+                        RevisionId = batch.RevisionId, RevisionCodeSnapshot = batch.RevisionCode,
+                        RevisionTitleSnapshot = batch.RevisionTitle, EffectiveDate = batch.EffectiveDate.Date,
+                        OccurredAtUtc = batch.CapturedAtUtc, EmployeeId = employeeId,
+                        PersonnelNumberSnapshot = person.PersonnelNumberSnapshot,
+                        EmployeeNameSnapshot = person.EmployeeNameSnapshot, EventType = type,
+                        FromPositionCode = fromCode, FromPositionTitle = from?.PositionTitle ?? "",
+                        ToPositionCode = toCode, ToPositionTitle = to?.PositionTitle ?? "",
+                        RankTypeSnapshot = to?.RankType ?? from?.RankType ?? "",
+                        ActorUserName = "", IsReconstructed = true
+                    };
+                    pending.Add(item);
+                    existingEvents.Add(item);
                 }
+
+                var paired = Math.Min(removed.Count, added.Count);
+                for (var i = 0; i < paired; i++) Add("Transfer", removed[i], added[i]);
+                for (var i = paired; i < added.Count; i++) Add("Assigned", null, added[i]);
+                for (var i = paired; i < removed.Count; i++) Add("Unassigned", removed[i], null);
             }
             previous = current;
         }
-        if (reconstructed.Count > 0)
+
+        if (pending.Count > 0)
         {
-            db.EmployeePositionAssignmentEvents.AddRange(reconstructed);
+            db.EmployeePositionAssignmentEvents.AddRange(pending);
             await db.SaveChangesAsync();
         }
     }
+
+    private sealed record SnapshotBatch(int RevisionId, Guid SnapshotBatchId, DateTime CapturedAtUtc,
+        DateTime EffectiveDate, string RevisionCode, string RevisionTitle,
+        List<EmployeePositionAssignmentSnapshot> Rows);
 
     public static async Task CaptureAssignmentEventsAsync(HRPortalDbContext db, int revisionId, string? actorUserName)
     {
@@ -136,6 +158,98 @@ public static class EmployeePositionAssignmentHistoryService
             for(var i=paired;i<removed.Count;i++)Add("Unassigned",removed[i],null);
         }
         if(events.Count>0){db.EmployeePositionAssignmentEvents.AddRange(events);await db.SaveChangesAsync();}
+    }
+
+    public static async Task CaptureCurrentRevisionChangeAsync(HRPortalDbContext db, int revisionId,
+        string? actorUserName, DateTime? effectiveDateOverride = null)
+    {
+        var previousBatchId = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .Where(x => x.RevisionId == revisionId)
+            .GroupBy(x => x.SnapshotBatchId)
+            .Select(g => new { BatchId = g.Key, CapturedAt = g.Max(x => x.CapturedAtUtc) })
+            .OrderByDescending(x => x.CapturedAt)
+            .Select(x => (Guid?)x.BatchId)
+            .FirstOrDefaultAsync();
+
+        await CaptureRevisionAsync(db, revisionId, effectiveDateOverride, forceNewSnapshot: true);
+        var latestBatch = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .Where(x => x.RevisionId == revisionId)
+            .GroupBy(x => x.SnapshotBatchId)
+            .Select(g => new { BatchId = g.Key, CapturedAt = g.Max(x => x.CapturedAtUtc) })
+            .OrderByDescending(x => x.CapturedAt)
+            .FirstOrDefaultAsync();
+        if (latestBatch is null || latestBatch.BatchId == previousBatchId) return;
+
+        var revision = await db.OrganizationStructureRevisions.AsNoTracking()
+            .Where(x => x.Id == revisionId)
+            .Select(x => new { x.RevisionCode, x.Title, x.EffectiveDate })
+            .FirstOrDefaultAsync();
+        if (revision is null) return;
+
+        var oldRows = previousBatchId.HasValue
+            ? await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+                .Where(x => x.SnapshotBatchId == previousBatchId.Value).ToListAsync()
+            : new List<EmployeePositionAssignmentSnapshot>();
+        var newRows = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .Where(x => x.SnapshotBatchId == latestBatch.BatchId).ToListAsync();
+
+        Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> Map(
+            List<EmployeePositionAssignmentSnapshot> rows) =>
+            rows.Where(x => x.EmployeeId.HasValue && !string.IsNullOrWhiteSpace(x.PositionCode))
+                .GroupBy(x => x.EmployeeId!.Value)
+                .ToDictionary(g => g.Key, g => g.GroupBy(x => x.PositionCode, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(g2 => g2.Key, g2 => g2.First(), StringComparer.OrdinalIgnoreCase));
+
+        var oldMap = Map(oldRows);
+        var newMap = Map(newRows);
+        var existing = await db.EmployeePositionAssignmentEvents.AsNoTracking()
+            .Where(x => x.RevisionId == revisionId).ToListAsync();
+        var pending = new List<EmployeePositionAssignmentEvent>();
+        foreach (var employeeId in oldMap.Keys.Union(newMap.Keys).Distinct())
+        {
+            var oldPositions = oldMap.GetValueOrDefault(employeeId)
+                ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+            var newPositions = newMap.GetValueOrDefault(employeeId)
+                ?? new Dictionary<string, EmployeePositionAssignmentSnapshot>(StringComparer.OrdinalIgnoreCase);
+            var removed = oldPositions.Where(x => !newPositions.ContainsKey(x.Key)).Select(x => x.Value)
+                .OrderBy(x => x.PositionCode).ToList();
+            var added = newPositions.Where(x => !oldPositions.ContainsKey(x.Key)).Select(x => x.Value)
+                .OrderBy(x => x.PositionCode).ToList();
+            var person = newPositions.Values.FirstOrDefault() ?? oldPositions.Values.FirstOrDefault();
+            if (person is null) continue;
+
+            void Add(string type, EmployeePositionAssignmentSnapshot? from, EmployeePositionAssignmentSnapshot? to)
+            {
+                var fromCode = from?.PositionCode ?? "";
+                var toCode = to?.PositionCode ?? "";
+                if (existing.Any(e => e.EmployeeId == employeeId && e.EventType == type &&
+                    e.FromPositionCode == fromCode && e.ToPositionCode == toCode &&
+                    Math.Abs((e.OccurredAtUtc - latestBatch.CapturedAt).TotalSeconds) <= 30)) return;
+                pending.Add(new EmployeePositionAssignmentEvent
+                {
+                    RevisionId = revisionId, RevisionCodeSnapshot = revision.RevisionCode,
+                    RevisionTitleSnapshot = revision.Title,
+                    EffectiveDate = (effectiveDateOverride?.Date ?? revision.EffectiveDate.Date),
+                    OccurredAtUtc = latestBatch.CapturedAt, EmployeeId = employeeId,
+                    PersonnelNumberSnapshot = person.PersonnelNumberSnapshot,
+                    EmployeeNameSnapshot = person.EmployeeNameSnapshot, EventType = type,
+                    FromPositionCode = fromCode, FromPositionTitle = from?.PositionTitle ?? "",
+                    ToPositionCode = toCode, ToPositionTitle = to?.PositionTitle ?? "",
+                    RankTypeSnapshot = to?.RankType ?? from?.RankType ?? "",
+                    ActorUserName = actorUserName ?? "", IsReconstructed = false
+                });
+            }
+
+            var paired = Math.Min(removed.Count, added.Count);
+            for (var i = 0; i < paired; i++) Add("Transfer", removed[i], added[i]);
+            for (var i = paired; i < added.Count; i++) Add("Assigned", null, added[i]);
+            for (var i = paired; i < removed.Count; i++) Add("Unassigned", removed[i], null);
+        }
+        if (pending.Count > 0)
+        {
+            db.EmployeePositionAssignmentEvents.AddRange(pending);
+            await db.SaveChangesAsync();
+        }
     }
 
     public static async Task CaptureRevisionAsync(HRPortalDbContext db, int revisionId,

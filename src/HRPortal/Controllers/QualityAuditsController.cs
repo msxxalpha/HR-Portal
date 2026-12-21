@@ -237,7 +237,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
 
     private static string SafeAttachmentFileName(string fileName, string extension)
     {
-        var originalName = Path.GetFileName((fileName ?? "").Replace('\\\\', '/'));
+        var originalName = Path.GetFileName((fileName ?? "").Replace('\\', '/'));
         originalName = new string(originalName.Where(ch => !char.IsControl(ch)).ToArray()).Trim();
         if (string.IsNullOrWhiteSpace(originalName)) originalName = "attachment" + extension;
         return originalName.Length > 255 ? originalName[^255..] : originalName;
@@ -1034,7 +1034,10 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return View(new QualityAuditNonconformityDetailsVm
         {
             Nonconformity = nc, References = references, Clauses = clauses,
-            ResponsibleEmployees = await ManagementEmployeesAsync()
+            ResponsibleEmployees = await ManagementEmployeesAsync(),
+            ExampleTitles = await LoadNonconformityExampleTitlesAsync(id),
+            ExampleSuggestions = await LoadNonconformityExampleSuggestionsAsync(),
+            Attachments = await LoadNonconformityAttachmentsAsync(id)
         });
     }
 
@@ -1046,6 +1049,14 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             .OrderBy(x => x.SortOrder).ThenBy(x => x.ClauseCode)
             .Select(x => new { x.Id, x.ClauseCode, x.Title }).ToListAsync();
         return Json(clauses);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetNonconformityExampleSuggestions(string? term)
+    {
+        if (string.IsNullOrWhiteSpace(term) || term.Trim().Length < 2)
+            return Json(Array.Empty<string>());
+        return Json(await LoadNonconformityExampleSuggestionsAsync(term));
     }
 
     [HttpGet, Authorize(Policy = "Workflow.Inbox")]
@@ -1067,21 +1078,31 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return View("NonconformityDetails", new QualityAuditNonconformityDetailsVm
         {
             Nonconformity = nc, References = references, Clauses = clauses,
-            ResponsibleEmployees = await ManagementEmployeesAsync()
+            ResponsibleEmployees = await ManagementEmployeesAsync(),
+            ExampleTitles = await LoadNonconformityExampleTitlesAsync(id),
+            ExampleSuggestions = await LoadNonconformityExampleSuggestionsAsync(),
+            Attachments = await LoadNonconformityAttachmentsAsync(id)
         });
     }
 
-    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken]
+    [HttpPost, Authorize(Policy = "Workflow.Inbox"), ValidateAntiForgeryToken, RequestSizeLimit(30_000_000)]
     public async Task<IActionResult> SaveNonconformityDetails(int id, int? referenceId,
         string? requirementSource, int? clauseId, string? externalRequirementReference,
         string? severity, string? description, bool isNew, bool isRepeat,
-        bool potentialOtherProducts, bool potentialOtherProcesses, int responsibleEmployeeId)
+        bool potentialOtherProducts, bool potentialOtherProcesses, int responsibleEmployeeId,
+        List<string>? exampleTitles, List<IFormFile>? files)
     {
         var nc = await db.QualityAuditNonconformities.FirstOrDefaultAsync(x => x.Id == id);
         if (nc is null) return NotFound();
         var draftOwner = nc.Status == QualityAuditNonconformityStatuses.Draft && nc.SubmittedByEmployeeId == ActorId;
         if (!draftOwner && !await CanManageNonconformityAsync(id)) return Forbid();
         if (nc.IsDeleted) return Forbid();
+
+        if (nc.Status == QualityAuditNonconformityStatuses.AwaitingLeadReview)
+        {
+            TempData["Error"] = "در زمان بررسی بسته توسط سرممیز، ویرایش عدم انطباق مجاز نیست. پس از بازگشت برای بازنگری، امکان اصلاح فراهم می‌شود.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
         var requiresPackageReReview = nc.Status is QualityAuditNonconformityStatuses.ReviewApproved or
             QualityAuditNonconformityStatuses.Closed or QualityAuditNonconformityStatuses.ManagementReview;
@@ -1097,12 +1118,6 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        var before = new
-        {
-            nc.RequirementSource, nc.ReferenceId, nc.ClauseId, nc.ExternalRequirementReference,
-            nc.Severity, nc.Description, nc.IsNew, nc.IsRepeat,
-            nc.PotentialOtherProducts, nc.PotentialOtherProcesses, nc.ResponsibleEmployeeId
-        };
         requirementSource = (requirementSource ?? "").Trim();
         severity = (severity ?? "").Trim();
         description = (description ?? "").Trim();
@@ -1113,8 +1128,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         var validClause = requirementSource == "Standard"
             ? referenceId.HasValue && clauseId.HasValue &&
               await db.QualityAuditClauses.AnyAsync(x => x.Id == clauseId.Value &&
-                  x.ReferenceId == referenceId.Value && x.IsActive &&
-                  x.Reference.IsActive)
+                  x.ReferenceId == referenceId.Value && x.IsActive && x.Reference.IsActive)
             : !string.IsNullOrWhiteSpace(externalRequirementReference);
         if (!validSource || !validSeverity || description.Length == 0 || !validResponsible || !validClause ||
             (requirementSource == "Standard" && !await db.QualityAuditReferences.AnyAsync(x => x.Id == referenceId && x.IsActive)))
@@ -1125,31 +1139,208 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
                 : RedirectToAction(nameof(EditNonconformity), new { id });
         }
 
+        var cleanedExamples = new List<(string Title, string Normalized)>();
+        var seenExamples = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawTitle in exampleTitles ?? [])
+        {
+            var title = (rawTitle ?? "").Trim();
+            if (title.Length == 0) continue;
+            if (title.Length > 300)
+            {
+                TempData["Error"] = "عنوان هر مصداق حداکثر باید ۳۰۰ نویسه باشد.";
+                return draftOwner
+                    ? RedirectToAction(nameof(NonconformityDetails), new { id })
+                    : RedirectToAction(nameof(EditNonconformity), new { id });
+            }
+            var normalized = NormalizeExampleTitle(title);
+            if (normalized.Length > 0 && seenExamples.Add(normalized))
+                cleanedExamples.Add((title, normalized));
+        }
+        if (cleanedExamples.Count > 20)
+        {
+            TempData["Error"] = "برای هر عدم انطباق حداکثر ۲۰ مصداق می‌توان ثبت کرد.";
+            return draftOwner
+                ? RedirectToAction(nameof(NonconformityDetails), new { id })
+                : RedirectToAction(nameof(EditNonconformity), new { id });
+        }
+
+        var existingAttachmentStats = await db.QualityAuditAttachments.AsNoTracking()
+            .Where(x => x.NonconformityId == id)
+            .GroupBy(x => x.NonconformityId)
+            .Select(g => new { Count = g.Count(), Bytes = g.Sum(x => x.FileSize) })
+            .FirstOrDefaultAsync();
+        ValidateNonconformityAttachments(files, existingAttachmentStats?.Count ?? 0, existingAttachmentStats?.Bytes ?? 0);
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(x => x.Errors)
+                .Select(x => x.ErrorMessage).Where(x => !string.IsNullOrWhiteSpace(x)));
+            return draftOwner
+                ? RedirectToAction(nameof(NonconformityDetails), new { id })
+                : RedirectToAction(nameof(EditNonconformity), new { id });
+        }
+
+        var beforeExamples = await LoadNonconformityExampleTitlesAsync(id);
+        var beforeReference = nc.ReferenceId.HasValue
+            ? await db.QualityAuditReferences.Where(x => x.Id == nc.ReferenceId).Select(x => x.Title).FirstOrDefaultAsync() ?? ""
+            : "";
+        var beforeClause = nc.ClauseId.HasValue
+            ? await db.QualityAuditClauses.Where(x => x.Id == nc.ClauseId).Select(x => x.ClauseCode + " — " + x.Title).FirstOrDefaultAsync() ?? ""
+            : "";
+        var beforeResponsible = await db.Employees.Where(x => x.Id == nc.ResponsibleEmployeeId)
+            .Select(x => (x.FirstName + " " + x.LastName).Trim()).FirstOrDefaultAsync() ?? "";
+        var before = new
+        {
+            RequirementSource = nc.RequirementSource,
+            Reference = beforeReference,
+            Clause = beforeClause,
+            ExternalRequirementReference = nc.ExternalRequirementReference,
+            Severity = nc.Severity,
+            Description = nc.Description,
+            IsNew = nc.IsNew,
+            IsRepeat = nc.IsRepeat,
+            PotentialOtherProducts = nc.PotentialOtherProducts,
+            PotentialOtherProcesses = nc.PotentialOtherProcesses,
+            ResponsibleEmployee = beforeResponsible,
+            Examples = string.Join("؛ ", beforeExamples)
+        };
+
+        await using var transaction = await db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+
         nc.RequirementSource = requirementSource;
         nc.ReferenceId = requirementSource == "Standard" ? referenceId : null;
         nc.ClauseId = requirementSource == "Standard" ? clauseId : null;
         nc.ExternalRequirementReference = requirementSource == "Standard" ? "" : externalRequirementReference;
-        nc.Severity = severity; nc.Description = description;
-        nc.IsNew = isNew; nc.IsRepeat = isRepeat;
+        nc.Severity = severity;
+        nc.Description = description;
+        nc.IsNew = isNew;
+        nc.IsRepeat = isRepeat;
         nc.PotentialOtherProducts = potentialOtherProducts;
         nc.PotentialOtherProcesses = potentialOtherProcesses;
-        if (nc.Status == QualityAuditNonconformityStatuses.AwaitingLeadReview)
+        nc.ResponsibleEmployeeId = responsibleEmployeeId;
+
+        var normalizedTitles = cleanedExamples.Select(x => x.Normalized).ToArray();
+        var catalogItems = normalizedTitles.Length == 0
+            ? new List<QualityAuditExampleCatalog>()
+            : await db.QualityAuditExampleCatalogs.Where(x => normalizedTitles.Contains(x.NormalizedTitle)).ToListAsync();
+        var catalogByNormalized = catalogItems.ToDictionary(x => x.NormalizedTitle, StringComparer.Ordinal);
+        foreach (var item in cleanedExamples)
         {
-            TempData["Error"] = "در زمان بررسی بسته توسط سرممیز، ویرایش عدم انطباق مجاز نیست. پس از بازگشت برای بازنگری، امکان اصلاح فراهم می‌شود.";
-            return RedirectToAction(nameof(Details), new { id });
+            if (catalogByNormalized.ContainsKey(item.Normalized)) continue;
+            var catalog = new QualityAuditExampleCatalog
+            {
+                Title = item.Title,
+                NormalizedTitle = item.Normalized,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            db.QualityAuditExampleCatalogs.Add(catalog);
+            catalogByNormalized[item.Normalized] = catalog;
         }
 
-        nc.ResponsibleEmployeeId = responsibleEmployeeId;
-        await db.SaveChangesAsync();
+        var oldExampleLinks = await db.QualityAuditNonconformityExamples
+            .Where(x => x.NonconformityId == id).ToListAsync();
+        db.QualityAuditNonconformityExamples.RemoveRange(oldExampleLinks);
+        for (var index = 0; index < cleanedExamples.Count; index++)
+        {
+            var entry = cleanedExamples[index];
+            db.QualityAuditNonconformityExamples.Add(new QualityAuditNonconformityExample
+            {
+                NonconformityId = id,
+                Example = catalogByNormalized[entry.Normalized],
+                SortOrder = (index + 1) * 10,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+        }
+
+        var uploadedNames = new List<string>();
+        foreach (var file in files?.Where(x => x is not null && x.Length > 0) ?? [])
+        {
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            await using var stream = new MemoryStream();
+            await file.CopyToAsync(stream, HttpContext.RequestAborted);
+            var originalName = SafeAttachmentFileName(file.FileName, extension);
+            uploadedNames.Add(originalName);
+            db.QualityAuditAttachments.Add(new QualityAuditAttachment
+            {
+                NonconformityId = id,
+                OriginalFileName = originalName,
+                ContentType = AttachmentContentType(extension),
+                FileSize = file.Length,
+                FileContent = stream.ToArray(),
+                UploadedAtUtc = DateTime.UtcNow,
+                UploadedByEmployeeId = ActorId
+            });
+        }
+
+        await db.SaveChangesAsync(HttpContext.RequestAborted);
+
+        var afterReference = nc.ReferenceId.HasValue
+            ? await db.QualityAuditReferences.Where(x => x.Id == nc.ReferenceId).Select(x => x.Title).FirstOrDefaultAsync() ?? ""
+            : "";
+        var afterClause = nc.ClauseId.HasValue
+            ? await db.QualityAuditClauses.Where(x => x.Id == nc.ClauseId).Select(x => x.ClauseCode + " — " + x.Title).FirstOrDefaultAsync() ?? ""
+            : "";
+        var afterResponsible = await db.Employees.Where(x => x.Id == nc.ResponsibleEmployeeId)
+            .Select(x => (x.FirstName + " " + x.LastName).Trim()).FirstOrDefaultAsync() ?? "";
+        var afterExamples = string.Join("؛ ", cleanedExamples.Select(x => x.Title));
         var after = new
         {
-            nc.RequirementSource, nc.ReferenceId, nc.ClauseId, nc.ExternalRequirementReference,
-            nc.Severity, nc.Description, nc.IsNew, nc.IsRepeat,
-            nc.PotentialOtherProducts, nc.PotentialOtherProcesses, nc.ResponsibleEmployeeId
+            RequirementSource = nc.RequirementSource,
+            Reference = afterReference,
+            Clause = afterClause,
+            ExternalRequirementReference = nc.ExternalRequirementReference,
+            Severity = nc.Severity,
+            Description = nc.Description,
+            IsNew = nc.IsNew,
+            IsRepeat = nc.IsRepeat,
+            PotentialOtherProducts = nc.PotentialOtherProducts,
+            PotentialOtherProcesses = nc.PotentialOtherProcesses,
+            ResponsibleEmployee = afterResponsible,
+            Examples = afterExamples
         };
-        var changeJson = System.Text.Json.JsonSerializer.Serialize(new { Before = before, After = after });
-        if (changeJson.Length > 1950) changeJson = changeJson[..1950];
-        await AddHistoryAsync(nc, ActorId, "EditNonconformity", nc.Status, nc.Status, changeJson);
+
+        static string PersianSource(string value) => value switch
+        {
+            "Standard" => "استاندارد",
+            "Customer" => "مشتری",
+            "Organization" => "سازمان",
+            _ => value
+        };
+        static string PersianSeverity(string value) => value switch
+        {
+            "Major" => "اساسی",
+            "Minor" => "جزئی",
+            _ => value
+        };
+        static string ClipHistoryValue(string? value)
+        {
+            value = string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
+            return value.Length > 100 ? value[..100] + "…" : value;
+        }
+        var changes = new List<string>();
+        void TrackChange(string label, string? oldValue, string? newValue)
+        {
+            if (!string.Equals(oldValue ?? "", newValue ?? "", StringComparison.Ordinal))
+                changes.Add($"{label}: «{ClipHistoryValue(oldValue)}» ← «{ClipHistoryValue(newValue)}»");
+        }
+        TrackChange("منشأ الزام", PersianSource(before.RequirementSource), PersianSource(after.RequirementSource));
+        TrackChange("مرجع استاندارد", before.Reference, after.Reference);
+        TrackChange("بند الزام", before.Clause, after.Clause);
+        TrackChange("مرجع خارجی", before.ExternalRequirementReference, after.ExternalRequirementReference);
+        TrackChange("نوع مغایرت", PersianSeverity(before.Severity), PersianSeverity(after.Severity));
+        TrackChange("شرح عدم انطباق", before.Description, after.Description);
+        TrackChange("مغایرت جدید", before.IsNew ? "بله" : "خیر", after.IsNew ? "بله" : "خیر");
+        TrackChange("مغایرت تکراری", before.IsRepeat ? "بله" : "خیر", after.IsRepeat ? "بله" : "خیر");
+        TrackChange("احتمال وقوع در سایر محصولات", before.PotentialOtherProducts ? "بله" : "خیر", after.PotentialOtherProducts ? "بله" : "خیر");
+        TrackChange("احتمال وقوع در سایر فرایندها", before.PotentialOtherProcesses ? "بله" : "خیر", after.PotentialOtherProcesses ? "بله" : "خیر");
+        TrackChange("مسئول مغایرت", before.ResponsibleEmployee, after.ResponsibleEmployee);
+        TrackChange("مصادیق عدم انطباق", before.Examples, after.Examples);
+        if (uploadedNames.Count > 0)
+            changes.Add("پیوست‌های افزوده‌شده: " + string.Join("، ", uploadedNames.Select(ClipHistoryValue)));
+
+        await AddHistoryAsync(nc, ActorId, "EditNonconformity", nc.Status, nc.Status,
+            changes.Count == 0 ? "فرم بدون تغییر محتوایی ذخیره شد." : string.Join("؛ ", changes));
+        await transaction.CommitAsync(HttpContext.RequestAborted);
+
         if (requiresPackageReReview &&
             !await ReopenRootCauseReviewAsync(nc, ActorId!.Value, "ویرایش مشخصات عدم انطباق توسط مدیر/سرممیز؛ بررسی مجدد بسته اقدام"))
         {
@@ -1157,7 +1348,7 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
             return RedirectToAction(nameof(Details), new { id });
         }
         await audit.WriteAsync("ویرایش مشخصات عدم انطباق", "QualityAuditNonconformity", id.ToString(), nc.NonconformityCode);
-        TempData["Success"] = "اطلاعات عدم انطباق با ثبت سابقه تغییرات ذخیره شد.";
+        TempData["Success"] = "اطلاعات عدم انطباق، مصادیق و پیوست‌ها با ثبت سوابق تغییرات ذخیره شد.";
         return draftOwner
             ? RedirectToAction(nameof(NonconformityPreview), new { id })
             : RedirectToAction(nameof(Details), new { id });

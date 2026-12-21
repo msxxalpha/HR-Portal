@@ -28,6 +28,13 @@
 }
 
 <section class="hr-history-kpis">
+    <div class="hr-history-kpi"><span>کارکنان دارای انتساب</span><strong>@Model.AssignedEmployees.ToString("N0")</strong><small>کارکنان متمایز در وضعیت ساختار</small></div>
+    <div class="hr-history-kpi"><span>کل جایگاه‌های فعال</span><strong>@Model.TotalActivePositions.ToString("N0")</strong><small>گره‌های فعال ساختار سازمانی</small></div>
+    <div class="hr-history-kpi"><span>جایگاه‌های اشغال‌شده</span><strong>@Model.OccupiedPositions.ToString("N0")</strong><small>دارای کارمند منتسب</small></div>
+    <div class="hr-history-kpi"><span>جایگاه‌های خالی</span><strong>@Model.VacantPositions.ToString("N0")</strong><small>بدون کارمند منتسب</small></div>
+</section>
+<div class="muted" style="margin:0 0 12px">مبنای وضعیت: @(Model.StatusAsOf.HasValue ? HRPortal.Services.PersianDateService.Format(Model.StatusAsOf.Value) : "داده‌ای موجود نیست")</div>
+<section class="hr-history-kpis">
     <div class="hr-history-kpi"><span>کل تغییرات</span><strong id="historyTotalCount">@Model.Rows.Count.ToString("N0")</strong><small>پس از اعمال فیلترها</small></div>
     <div class="hr-history-kpi"><span>انتقال / تغییر جایگاه</span><strong id="historyTransferCount">@transferCount.ToString("N0")</strong><small>جایگاه قبلی به جایگاه جدید</small></div>
     <div class="hr-history-kpi"><span>شروع انتساب</span><strong id="historyAssignedCount">@assignedCount.ToString("N0")</strong><small>انتساب جدید به جایگاه</small></div>

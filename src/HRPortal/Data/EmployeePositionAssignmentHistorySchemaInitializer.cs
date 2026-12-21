@@ -6,7 +6,9 @@ public static class EmployeePositionAssignmentHistorySchemaInitializer
 {
     public static async Task InitializeAsync(HRPortalDbContext db)
     {
-        const string sql = @"
+        // Keep DDL statements in separate batches. SQL Server compiles each batch
+        // before executing it and may otherwise resolve SnapshotBatchId too early.
+        const string createTableSql = @"
 IF OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.EmployeePositionAssignmentSnapshots(
@@ -25,33 +27,71 @@ BEGIN
         RankType nvarchar(100) NOT NULL,
         CapturedAtUtc datetime2 NOT NULL CONSTRAINT DF_EmployeePositionAssignmentSnapshots_CapturedAtUtc DEFAULT SYSUTCDATETIME()
     );
-END;
+END;";
+        await db.Database.ExecuteSqlRawAsync(createTableSql);
 
+        const string addColumnSql = @"
 IF COL_LENGTH(N'dbo.EmployeePositionAssignmentSnapshots', N'SnapshotBatchId') IS NULL
-BEGIN
-    ALTER TABLE dbo.EmployeePositionAssignmentSnapshots ADD SnapshotBatchId uniqueidentifier NULL;
-    ;WITH Batches AS (
-        SELECT RevisionId, NEWID() AS BatchId
-        FROM dbo.EmployeePositionAssignmentSnapshots
-        GROUP BY RevisionId
-    )
-    UPDATE s SET SnapshotBatchId = b.BatchId
-    FROM dbo.EmployeePositionAssignmentSnapshots s
-    INNER JOIN Batches b ON b.RevisionId = s.RevisionId;
-    ALTER TABLE dbo.EmployeePositionAssignmentSnapshots ALTER COLUMN SnapshotBatchId uniqueidentifier NOT NULL;
-END;
+    ALTER TABLE dbo.EmployeePositionAssignmentSnapshots ADD SnapshotBatchId uniqueidentifier NULL;";
+        await db.Database.ExecuteSqlRawAsync(addColumnSql);
 
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'UX_EmployeePositionAssignmentSnapshots_Revision_Employee_Position' AND object_id=OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots'))
-    DROP INDEX UX_EmployeePositionAssignmentSnapshots_Revision_Employee_Position ON dbo.EmployeePositionAssignmentSnapshots;
+        // One legacy batch per revision; preserve all existing snapshot rows.
+        const string backfillSql = @"
+;WITH Batches AS
+(
+    SELECT RevisionId, NEWID() AS BatchId
+    FROM dbo.EmployeePositionAssignmentSnapshots
+    WHERE SnapshotBatchId IS NULL
+    GROUP BY RevisionId
+)
+UPDATE s
+SET SnapshotBatchId = b.BatchId
+FROM dbo.EmployeePositionAssignmentSnapshots s
+INNER JOIN Batches b ON b.RevisionId = s.RevisionId
+WHERE s.SnapshotBatchId IS NULL;";
+        await db.Database.ExecuteSqlRawAsync(backfillSql);
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'UX_EmployeePositionAssignmentSnapshots_Batch_Employee_Position' AND object_id=OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots'))
+        const string enforceColumnSql = @"
+IF EXISTS (
+    SELECT 1 FROM dbo.EmployeePositionAssignmentSnapshots
+    WHERE SnapshotBatchId IS NULL
+)
+    THROW 51000, 'SnapshotBatchId backfill was incomplete.', 1;
+
+IF EXISTS (
+    SELECT 1 FROM sys.columns
+    WHERE object_id = OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots')
+      AND name = N'SnapshotBatchId'
+      AND is_nullable = 1
+)
+    ALTER TABLE dbo.EmployeePositionAssignmentSnapshots
+        ALTER COLUMN SnapshotBatchId uniqueidentifier NOT NULL;";
+        await db.Database.ExecuteSqlRawAsync(enforceColumnSql);
+
+        const string indexesSql = @"
+IF EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'UX_EmployeePositionAssignmentSnapshots_Revision_Employee_Position'
+      AND object_id = OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots')
+)
+    DROP INDEX UX_EmployeePositionAssignmentSnapshots_Revision_Employee_Position
+        ON dbo.EmployeePositionAssignmentSnapshots;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'UX_EmployeePositionAssignmentSnapshots_Batch_Employee_Position'
+      AND object_id = OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots')
+)
     CREATE UNIQUE INDEX UX_EmployeePositionAssignmentSnapshots_Batch_Employee_Position
         ON dbo.EmployeePositionAssignmentSnapshots(SnapshotBatchId, EmployeeId, PositionCode);
 
-IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name=N'IX_EmployeePositionAssignmentSnapshots_Employee_EffectiveDate' AND object_id=OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots'))
+IF NOT EXISTS (
+    SELECT 1 FROM sys.indexes
+    WHERE name = N'IX_EmployeePositionAssignmentSnapshots_Employee_EffectiveDate'
+      AND object_id = OBJECT_ID(N'dbo.EmployeePositionAssignmentSnapshots')
+)
     CREATE INDEX IX_EmployeePositionAssignmentSnapshots_Employee_EffectiveDate
-        ON dbo.EmployeePositionAssignmentSnapshots(EmployeeId, EffectiveDate);
-";
-        await db.Database.ExecuteSqlRawAsync(sql);
+        ON dbo.EmployeePositionAssignmentSnapshots(EmployeeId, EffectiveDate);";
+        await db.Database.ExecuteSqlRawAsync(indexesSql);
     }
 }

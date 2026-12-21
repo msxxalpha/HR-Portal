@@ -6,7 +6,16 @@
 }
 <link rel="stylesheet" href="~/css/quality-audits.css" asp-append-version="true" />
 <div class="qa">
-    <section class="qa-page-head"><div><span class="qa-eyebrow">مدیریت دوره‌ها</span><h1>دوره‌های ممیزی</h1><p>تعریف، پیگیری، فعال‌سازی و بستن دوره‌های ممیزی</p></div><a class="qa-btn qa-btn-primary" href="/QualityAudits/CreatePeriod">تعریف دوره جدید</a></section>
+    <section class="qa-page-head">
+        <div><span class="qa-eyebrow">مدیریت دوره‌ها</span><h1>دوره‌های ممیزی</h1><p>تعریف، پیگیری، فعال‌سازی و بستن دوره‌های ممیزی</p></div>
+        <div class="qa-actions">
+            @if (isAdmin || User.HasClaim("Permission", "QualityAudits.Manage"))
+            {
+                <a class="qa-btn qa-btn-outline" href="/QualityAudits/ReviewReasons">مدیریت دلایل عدم تأیید</a>
+            }
+            <a class="qa-btn qa-btn-primary" href="/QualityAudits/CreatePeriod">تعریف دوره جدید</a>
+        </div>
+    </section>
     @if (TempData["Success"] is string success) { <div class="qa-alert qa-alert-success">@success</div> }
     @if (TempData["Error"] is string error) { <div class="qa-alert qa-alert-warning">@error</div> }
     <section class="qa-card">

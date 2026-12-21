@@ -1431,6 +1431,25 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
 
     [HttpGet, Authorize(Policy = "QualityAudits.Reports")]
     public async Task<IActionResult> Reports()
+    {
+        var rows = await db.QualityAuditNonconformities.AsNoTracking()
+            .Include(x => x.Period).Include(x => x.Process).Include(x => x.Reference)
+            .Include(x => x.ResponsibleEmployee)
+            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
+        ViewBag.SeverityCounts = rows.GroupBy(x => x.Severity).ToDictionary(x => x.Key, x => x.Count());
+        ViewBag.StatusCounts = rows.GroupBy(x => x.Status).ToDictionary(x => x.Key, x => x.Count());
+        var actionRows = await db.QualityAuditActions.AsNoTracking()
+            .Include(x => x.Nonconformity).ThenInclude(x => x.Period)
+            .Include(x => x.Nonconformity).ThenInclude(x => x.Process)
+            .Include(x => x.AssignedEmployee)
+            .OrderBy(x => x.EndDate).ThenBy(x => x.NonconformityId).ToListAsync();
+        var today = MonthlyPerformanceService.NowIran().Date;
+        ViewBag.ActionRows = actionRows;
+        ViewBag.ActionStatusCounts = actionRows.GroupBy(x => QualityAuditActionReviewStatuses.MonitoringStatus(x, today))
+            .ToDictionary(x => x.Key, x => x.Count());
+        ViewBag.ActionTotal = actionRows.Count;
+        return View(rows);
+    }
     private async Task<bool> IsLeadAuditorAsync(int periodId, int employeeId) =>
         await db.QualityAuditPeriodMembers.AnyAsync(m => m.PeriodId == periodId && m.EmployeeId == employeeId && m.IsLeadAuditor);
 
@@ -1537,24 +1556,4 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         return RedirectToAction(nameof(Details), new { id });
     }
 
-
-    {
-        var rows = await db.QualityAuditNonconformities.AsNoTracking()
-            .Include(x => x.Period).Include(x => x.Process).Include(x => x.Reference)
-            .Include(x => x.ResponsibleEmployee)
-            .OrderByDescending(x => x.CreatedAtUtc).ToListAsync();
-        ViewBag.SeverityCounts = rows.GroupBy(x => x.Severity).ToDictionary(x => x.Key, x => x.Count());
-        ViewBag.StatusCounts = rows.GroupBy(x => x.Status).ToDictionary(x => x.Key, x => x.Count());
-        var actionRows = await db.QualityAuditActions.AsNoTracking()
-            .Include(x => x.Nonconformity).ThenInclude(x => x.Period)
-            .Include(x => x.Nonconformity).ThenInclude(x => x.Process)
-            .Include(x => x.AssignedEmployee)
-            .OrderBy(x => x.EndDate).ThenBy(x => x.NonconformityId).ToListAsync();
-        var today = MonthlyPerformanceService.NowIran().Date;
-        ViewBag.ActionRows = actionRows;
-        ViewBag.ActionStatusCounts = actionRows.GroupBy(x => QualityAuditActionReviewStatuses.MonitoringStatus(x, today))
-            .ToDictionary(x => x.Key, x => x.Count());
-        ViewBag.ActionTotal = actionRows.Count;
-        return View(rows);
-    }
 }

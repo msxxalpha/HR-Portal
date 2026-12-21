@@ -26,22 +26,28 @@ public static class EmployeePositionAssignmentHistoryService
 
     private static async Task BackfillReconstructedEventsAsync(HRPortalDbContext db)
     {
-        var revisions = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
-            .GroupBy(x => x.RevisionId)
-            .Select(g => new { RevisionId = g.Key, BatchId = g.OrderByDescending(x => x.CapturedAtUtc).Select(x => x.SnapshotBatchId).FirstOrDefault(),
-                CapturedAt = g.Max(x => x.CapturedAtUtc), EffectiveDate = g.Max(x => x.EffectiveDate),
-                FinalizedAt = g.Max(x => x.FinalizedAtSnapshot), Code = g.Max(x => x.RevisionCodeSnapshot), Title = g.Max(x => x.RevisionTitleSnapshot) })
-            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAt).ThenBy(x => x.RevisionId).ToListAsync();
+        var allSnapshots = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
+            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAtSnapshot).ThenBy(x => x.CapturedAtUtc)
+            .ThenBy(x => x.RevisionId).ThenBy(x => x.EmployeeId).ThenBy(x => x.PositionCode).ToListAsync();
+        var revisions = allSnapshots.GroupBy(x => x.RevisionId)
+            .Select(g =>
+            {
+                var latestBatch = g.GroupBy(x => x.SnapshotBatchId)
+                    .OrderByDescending(batch => batch.Max(x => x.CapturedAtUtc)).First();
+                var first = latestBatch.First();
+                return new { RevisionId = g.Key, CapturedAt = latestBatch.Max(x => x.CapturedAtUtc),
+                    EffectiveDate = first.EffectiveDate, FinalizedAt = first.FinalizedAtSnapshot,
+                    Code = first.RevisionCodeSnapshot, Title = first.RevisionTitleSnapshot,
+                    Rows = latestBatch.Where(x => x.EmployeeId.HasValue && x.PositionCode != "").ToList() };
+            })
+            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.FinalizedAt).ThenBy(x => x.RevisionId).ToList();
 
         Dictionary<int, Dictionary<string, EmployeePositionAssignmentSnapshot>> previous = new();
         var reconstructed = new List<EmployeePositionAssignmentEvent>();
         foreach (var revision in revisions)
         {
             var alreadyRecorded = await db.EmployeePositionAssignmentEvents.AnyAsync(x => x.RevisionId == revision.RevisionId);
-            var rows = await db.EmployeePositionAssignmentSnapshots.AsNoTracking()
-                .Where(x => x.SnapshotBatchId == revision.BatchId && x.EmployeeId.HasValue && x.PositionCode != "")
-                .ToListAsync();
-            var current = rows.GroupBy(x => x.EmployeeId!.Value).ToDictionary(g => g.Key,
+            var current = revision.Rows.GroupBy(x => x.EmployeeId!.Value).ToDictionary(g => g.Key,
                 g => g.ToDictionary(x => x.PositionCode, StringComparer.OrdinalIgnoreCase));
             if (!alreadyRecorded)
             {

@@ -23,9 +23,11 @@ public static class EmployeePositionAssignmentHistoryService
             await CaptureRevisionAsync(db, revisionId);
     }
 
-    public static async Task CaptureRevisionAsync(HRPortalDbContext db, int revisionId)
+    public static async Task CaptureRevisionAsync(HRPortalDbContext db, int revisionId,
+        DateTime? effectiveDateOverride = null, bool forceNewSnapshot = false)
     {
-        if (await db.EmployeePositionAssignmentSnapshots.AnyAsync(x => x.RevisionId == revisionId))
+        if (!forceNewSnapshot &&
+            await db.EmployeePositionAssignmentSnapshots.AnyAsync(x => x.RevisionId == revisionId))
             return;
 
         var revision = await db.OrganizationStructureRevisions.AsNoTracking()
@@ -81,6 +83,8 @@ public static class EmployeePositionAssignmentHistoryService
                     x => (x.PersonnelNumber, x.FullName));
 
         var capturedAt = DateTime.UtcNow;
+        var batchId = Guid.NewGuid();
+        var effectiveDate = effectiveDateOverride?.Date ?? revision.EffectiveDate.Date;
         var rows = new List<EmployeePositionAssignmentSnapshot>();
         foreach (var assignment in assignments)
         {
@@ -88,9 +92,10 @@ public static class EmployeePositionAssignmentHistoryService
             rows.Add(new EmployeePositionAssignmentSnapshot
             {
                 RevisionId = revision.Id,
+                SnapshotBatchId = batchId,
                 RevisionCodeSnapshot = revision.RevisionCode,
                 RevisionTitleSnapshot = revision.Title,
-                EffectiveDate = revision.EffectiveDate,
+                EffectiveDate = effectiveDate,
                 FinalizedAtSnapshot = revision.FinalizedAt,
                 EmployeeId = assignment.EmployeeId,
                 PersonnelNumberSnapshot = employee.PersonnelNumber ?? $"شناسه {assignment.EmployeeId}",

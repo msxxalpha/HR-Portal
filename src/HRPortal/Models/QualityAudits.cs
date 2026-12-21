@@ -144,6 +144,51 @@ public class QualityAuditNonconformity
     public ICollection<QualityAuditWhy> Whys { get; set; } = new List<QualityAuditWhy>();
     public ICollection<QualityAuditAction> Actions { get; set; } = new List<QualityAuditAction>();
     public ICollection<QualityAuditReviewRound> ReviewRounds { get; set; } = new List<QualityAuditReviewRound>();
+    public ICollection<QualityAuditNonconformityExample> Examples { get; set; } = new List<QualityAuditNonconformityExample>();
+    public ICollection<QualityAuditAttachment> Attachments { get; set; } = new List<QualityAuditAttachment>();
+}
+
+public class QualityAuditExampleCatalog
+{
+    public int Id { get; set; }
+    [MaxLength(300)] public string Title { get; set; } = "";
+    [MaxLength(300)] public string NormalizedTitle { get; set; } = "";
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public ICollection<QualityAuditNonconformityExample> Nonconformities { get; set; } = new List<QualityAuditNonconformityExample>();
+}
+
+public class QualityAuditNonconformityExample
+{
+    public int Id { get; set; }
+    public int NonconformityId { get; set; }
+    public int ExampleCatalogId { get; set; }
+    public int SortOrder { get; set; }
+    public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
+    public QualityAuditNonconformity Nonconformity { get; set; } = null!;
+    public QualityAuditExampleCatalog Example { get; set; } = null!;
+}
+
+public class QualityAuditAttachment
+{
+    public int Id { get; set; }
+    public int NonconformityId { get; set; }
+    [MaxLength(255)] public string OriginalFileName { get; set; } = "";
+    [MaxLength(150)] public string ContentType { get; set; } = "application/octet-stream";
+    public long FileSize { get; set; }
+    public byte[] FileContent { get; set; } = [];
+    public DateTime UploadedAtUtc { get; set; } = DateTime.UtcNow;
+    public int? UploadedByEmployeeId { get; set; }
+    public QualityAuditNonconformity Nonconformity { get; set; } = null!;
+    public Employee? UploadedByEmployee { get; set; }
+}
+
+public class QualityAuditAttachmentInfo
+{
+    public int Id { get; set; }
+    public string OriginalFileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long FileSize { get; set; }
+    public DateTime UploadedAtUtc { get; set; }
 }
 
 public class QualityAuditTask
@@ -403,6 +448,9 @@ public class QualityAuditNonconformityDetailsVm
     public List<QualityAuditReference> References { get; set; } = [];
     public List<QualityAuditClause> Clauses { get; set; } = [];
     public List<QualityAuditEmployeeOption> ResponsibleEmployees { get; set; } = [];
+    public List<string> ExampleTitles { get; set; } = [];
+    public List<string> ExampleSuggestions { get; set; } = [];
+    public List<QualityAuditAttachmentInfo> Attachments { get; set; } = [];
 }
 
 public class QualityAuditCauseTreeRowVm

@@ -378,4 +378,94 @@
     if (referenceSelect?.value && clauseSelect && clauseSelect.options.length <= 1) {
         void loadClauses();
     }
+
+    const examplesRoot = document.querySelector("[data-qa-examples]");
+    if (examplesRoot) {
+        const exampleRows = examplesRoot.querySelector("[data-qa-example-rows]");
+        const exampleList = examplesRoot.querySelector("#qa-example-options");
+        const addExampleButton = examplesRoot.querySelector("[data-qa-add-example]");
+        const suggestionsUrl = examplesRoot.dataset.suggestionsUrl;
+        let exampleSearchTimer = 0;
+        let exampleSearchController = null;
+
+        const addExampleRow = (value = "") => {
+            const row = document.createElement("div");
+            row.className = "qa-example-row";
+
+            const input = document.createElement("input");
+            input.type = "text";
+            input.name = "exampleTitles";
+            input.maxLength = 300;
+            input.setAttribute("list", "qa-example-options");
+            input.autocomplete = "off";
+            input.placeholder = "عنوان مصداق عدم انطباق";
+            input.value = value;
+
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "qa-btn qa-btn-small qa-btn-outline";
+            remove.dataset.qaRemoveExample = "";
+            remove.textContent = "حذف ردیف";
+
+            row.append(input, remove);
+            exampleRows.appendChild(row);
+            input.focus();
+        };
+
+        addExampleButton?.addEventListener("click", () => addExampleRow());
+
+        exampleRows?.addEventListener("click", event => {
+            const remove = event.target.closest("[data-qa-remove-example]");
+            if (!remove) return;
+
+            const row = remove.closest(".qa-example-row");
+            if (!row) return;
+            if (exampleRows.querySelectorAll(".qa-example-row").length <= 1) {
+                const input = row.querySelector('input[name="exampleTitles"]');
+                if (input) input.value = "";
+                return;
+            }
+            row.remove();
+        });
+
+        exampleRows?.addEventListener("input", event => {
+            const input = event.target.closest('input[name="exampleTitles"]');
+            if (!input || !suggestionsUrl || !exampleList) return;
+
+            const term = input.value.trim();
+            window.clearTimeout(exampleSearchTimer);
+            if (exampleSearchController) exampleSearchController.abort();
+            if (term.length < 2) return;
+
+            exampleSearchTimer = window.setTimeout(async () => {
+                const controller = new AbortController();
+                exampleSearchController = controller;
+                try {
+                    const response = await fetch(
+                        suggestionsUrl + "?term=" + encodeURIComponent(term),
+                        {
+                            credentials: "same-origin",
+                            headers: { "Accept": "application/json" },
+                            signal: controller.signal
+                        }
+                    );
+                    if (!response.ok) return;
+                    const suggestions = await response.json();
+                    if (input.value.trim() !== term || !Array.isArray(suggestions)) return;
+
+                    exampleList.replaceChildren();
+                    for (const title of suggestions) {
+                        const option = document.createElement("option");
+                        option.value = title;
+                        exampleList.appendChild(option);
+                    }
+                } catch (error) {
+                    if (error.name !== "AbortError") {
+                        console.warn("Unable to load previous nonconformity examples.", error);
+                    }
+                }
+            }, 180);
+        });
+    }
+
 })();

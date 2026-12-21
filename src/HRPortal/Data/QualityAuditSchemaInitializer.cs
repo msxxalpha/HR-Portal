@@ -231,7 +231,6 @@ BEGIN
     );
 END;
 
-IF OBJECT_ID(N'dbo.QualityAuditHistories', N'U') IS NULL
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewStatus') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ReviewStatus nvarchar(20) NOT NULL CONSTRAINT DF_QualityAuditActions_ReviewStatus DEFAULT N'Pending';
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewComment') IS NULL
@@ -250,7 +249,7 @@ IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_QualityAuditActions
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE name=N'CK_QualityAuditActions_ExtendedEndDate')
     ALTER TABLE dbo.QualityAuditActions ADD CONSTRAINT CK_QualityAuditActions_ExtendedEndDate CHECK(ExtendedEndDate IS NULL OR ExtendedEndDate >= EndDate);
 
-
+IF OBJECT_ID(N'dbo.QualityAuditHistories', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.QualityAuditHistories(
         Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_QualityAuditHistories PRIMARY KEY,

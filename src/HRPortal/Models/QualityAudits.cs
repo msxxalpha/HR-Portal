@@ -281,6 +281,7 @@ public static class QualityAuditNonconformityStatuses
     public const string PlanSubmitted = "PlanSubmitted";
     public const string Open = "Open";
     public const string AwaitingLeadReview = "AwaitingLeadReview";
+    public const string ReviewRejected = "ReviewRejected";
     public const string ReviewApproved = "ReviewApproved";
     public const string Closed = "Closed";
     public const string ManagementReview = "ManagementReview";
@@ -293,6 +294,7 @@ public static class QualityAuditNonconformityStatuses
         PlanSubmitted => "تحلیل علل و برنامه اقدام ثبت‌شده",
         Open => "باز",
         AwaitingLeadReview => "در انتظار بررسی سرممیز",
+        ReviewRejected => "عدم تأیید · در انتظار بازنگری",
         ReviewApproved => "بررسی و تأییدشده",
         Closed => "بسته‌شده",
         ManagementReview => "ارجاع به بازنگری مدیریت",

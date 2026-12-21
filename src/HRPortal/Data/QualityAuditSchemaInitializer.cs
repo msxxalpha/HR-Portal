@@ -6,7 +6,10 @@ public static class QualityAuditSchemaInitializer
 {
     public static async Task InitializeAsync(HRPortalDbContext db)
     {
-        await db.Database.ExecuteSqlRawAsync("""
+        // Create core quality-audit tables.
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
 IF OBJECT_ID(N'dbo.QualityAuditProcesses', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.QualityAuditProcesses(
@@ -230,7 +233,17 @@ BEGIN
         CONSTRAINT FK_QualityAuditActions_Assignee FOREIGN KEY(AssignedEmployeeId) REFERENCES dbo.Employees(Id)
     );
 END;
+""");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Create core quality-audit tables.", ex);
+        }
 
+        // Add quality-audit review and soft-delete columns; create history and rejection-reason tables.
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewStatus') IS NULL
     ALTER TABLE dbo.QualityAuditActions ADD ReviewStatus nvarchar(20) NOT NULL CONSTRAINT DF_QualityAuditActions_ReviewStatus DEFAULT N'Pending';
 IF COL_LENGTH(N'dbo.QualityAuditActions', N'ReviewComment') IS NULL
@@ -303,7 +316,17 @@ IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'عدم �
     INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'عدم کفایت اقدامات اصلاحی', 30);
 IF NOT EXISTS(SELECT 1 FROM dbo.QualityAuditReviewReasons WHERE Title=N'زمان‌بندی نامناسب')
     INSERT INTO dbo.QualityAuditReviewReasons(Title, SortOrder) VALUES(N'زمان‌بندی نامناسب', 40);
+""");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Add quality-audit review and soft-delete columns; create history and rejection-reason tables.", ex);
+        }
 
+        // Create lead-auditor review-round table after its referenced reason table exists.
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
 IF OBJECT_ID(N'dbo.QualityAuditReviewRounds', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.QualityAuditReviewRounds(
@@ -333,7 +356,17 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditReviewRounds
     CREATE INDEX IX_QualityAuditReviewRounds_Status_Submitted ON dbo.QualityAuditReviewRounds(Status,SubmittedAtUtc);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditReviewReasons_Active_Order' AND object_id=OBJECT_ID(N'dbo.QualityAuditReviewReasons'))
     CREATE INDEX IX_QualityAuditReviewReasons_Active_Order ON dbo.QualityAuditReviewReasons(IsActive,SortOrder);
+""");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Create lead-auditor review-round table after its referenced reason table exists.", ex);
+        }
 
+        // Create quality-audit indexes after all referenced tables and columns exist.
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditProcesses_Level_Active' AND object_id=OBJECT_ID(N'dbo.QualityAuditProcesses'))
     CREATE INDEX IX_QualityAuditProcesses_Level_Active ON dbo.QualityAuditProcesses(Level,IsActive,SortOrder);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'UX_QualityAuditTypes_Code' AND object_id=OBJECT_ID(N'dbo.QualityAuditTypes'))
@@ -365,5 +398,11 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditActions_NC_T
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE name=N'IX_QualityAuditHistories_NC_Created' AND object_id=OBJECT_ID(N'dbo.QualityAuditHistories'))
     CREATE INDEX IX_QualityAuditHistories_NC_Created ON dbo.QualityAuditHistories(NonconformityId,CreatedAtUtc);
 """);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Create quality-audit indexes after all referenced tables and columns exist.", ex);
+        }
+
     }
 }

@@ -20,7 +20,23 @@
                         <div class="qa-cause-node" style="margin-right:@(Math.Max(0,node.Depth-1)*18)px">
                             <div><strong>@node.Node.Title</strong><p>@node.Node.Description</p></div>
                             <div class="qa-cause-node-actions">
-                                <form asp-action="DeleteCauseNode" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="nodeId" value="@node.Node.Id" /><button class="qa-icon-btn" title="حذف گره">×</button></form>
+                                <details class="qa-inline-editor">
+                                    <summary>ویرایش گره</summary>
+                                    <form asp-action="UpdateCauseNode" method="post" class="qa-form-grid">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@Model.Nonconformity.Id" />
+                                        <input type="hidden" name="taskId" value="@Model.Task.Id" />
+                                        <input type="hidden" name="nodeId" value="@node.Node.Id" />
+                                        <label class="qa-field-wide">عنوان علت *
+                                            <input name="title" value="@node.Node.Title" maxlength="300" required />
+                                        </label>
+                                        <label class="qa-field-wide">شرح علت
+                                            <textarea name="description" rows="2" maxlength="2000">@node.Node.Description</textarea>
+                                        </label>
+                                        <button class="qa-btn qa-btn-small qa-btn-primary">ذخیره و ثبت در تاریخچه</button>
+                                    </form>
+                                </details>
+                                <form asp-action="DeleteCauseNode" method="post" onsubmit="return confirm('این گره از درختواره فعال حذف شود؟ سابقه آن حفظ می‌شود.')">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="nodeId" value="@node.Node.Id" /><button class="qa-icon-btn" title="حذف گره">×</button></form>
                                 <form asp-action="AddCauseNode" method="post" class="qa-cause-add qa-cause-add-nested">
                                     @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.Nonconformity.Id" /><input type="hidden" name="taskId" value="@Model.Task.Id" /><input type="hidden" name="parentId" value="@node.Node.Id" />
                                     <input name="title" maxlength="300" required placeholder="عنوان زیرگره جدید" /><input name="description" maxlength="2000" placeholder="شرح (اختیاری)" /><button class="qa-btn qa-btn-small qa-btn-outline">+ زیرگره</button>

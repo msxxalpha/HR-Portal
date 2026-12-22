@@ -403,10 +403,9 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
         model.AverageActionDays = completedTaskDurations.Count == 0 ? 0 :
             Math.Round(completedTaskDurations.Average(), 1);
 
-        // End-to-end workflow duration is meaningful only for terminal or stopped workflows.
-        var completedRows = model.Rows.Where(x => x.CompletionDurationDays.HasValue).ToList();
+        var completedRows = model.Rows.Where(x => x.CompletedAt.HasValue && x.CompletedAt.Value >= x.StartedAt).ToList();
         model.AverageCompletionDays = completedRows.Count == 0 ? 0 :
-            Math.Round(completedRows.Average(x => x.CompletionDurationDays!.Value), 1);
+            Math.Round(completedRows.Average(x => (x.CompletedAt!.Value - x.StartedAt).TotalDays), 1);
 
         model.StatusChart =
         [

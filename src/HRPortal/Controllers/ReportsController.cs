@@ -387,7 +387,12 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
         model.RejectedCount = model.Rows.Count(x => x.Status == "Rejected");
         model.ReturnedCount = model.Rows.Count(x => x.Status == "Returned" || (x.Status == "InProgress" && x.LastAction == "برگشت"));
         model.CancelledCount = model.Rows.Count(x => x.Status == "Cancelled");
-        model.PendingTaskCount = instances.Where(i => model.Rows.Any(r => r.Id == i.Id)).SelectMany(i => i.Tasks).Count(t => t.Status == "Pending");
+        model.PendingTaskCount = instances
+            .Where(i => model.Rows.Any(r => r.Id == i.Id) &&
+                i.Status == "InProgress" && i.CurrentStepId.HasValue)
+            .SelectMany(i => i.Tasks.Where(t =>
+                t.Status == "Pending" && t.WorkflowStepId == i.CurrentStepId!.Value))
+            .Count();
         model.AgingCount = model.Rows.Count(x => x.Status == "InProgress" && x.AgeDays >= 7);
         // Measure the full inbox lifecycle from task creation until it leaves the cartable.
         // Count completed tasks, tasks superseded when their stage is resolved/skipped,

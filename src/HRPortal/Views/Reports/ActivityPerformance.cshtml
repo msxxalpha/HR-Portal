@@ -150,7 +150,7 @@
                                 </td>
                                 <td data-label="آخرین اقدام">@row.LastAction@if (!string.IsNullOrWhiteSpace(row.LastComment)) { <div class="exec-muted" title="@row.LastComment">@row.LastComment</div> }</td>
                                 <td data-label="نشانگر کیفی"><span class="exec-pill @row.QualityClass">@(row.QualityClass == "danger" ? "●" : row.QualityClass == "warning" ? "▲" : row.QualityClass == "success" ? "✓" : "●") @row.QualitySignal</span></td>
-                                <td data-label="جزئیات"><a class="exec-row-link" href="/Workflow/Details/@row.Id">مشاهده تاریخچه ←</a></td>
+                                <td data-label="جزئیات"><a class="exec-row-link" href="/Workflow/Details/@row.Id" aria-label="مشاهده جزئیات و تاریخچه گردش درخواست">تاریخچه ←</a></td>
                             </tr>
                         }
                         </tbody>

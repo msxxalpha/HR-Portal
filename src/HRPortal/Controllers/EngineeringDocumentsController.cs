@@ -190,6 +190,7 @@ public sealed class EngineeringDocumentsController(
     {
         var node = await db.EngineeringDocumentNodes.FindAsync(id);
         if (node is null) return Json(new { success = false, message = "گره مبدأ پیدا نشد." });
+        var originalParentId = node.ParentId;
         if (parentId == id)
             return Json(new { success = false, message = "یک گره نمی‌تواند والد خودش باشد." });
         if (parentId.HasValue)
@@ -200,7 +201,8 @@ public sealed class EngineeringDocumentsController(
                 return Json(new { success = false, message = "گره مقصد دارای مستند است و نمی‌تواند والد گره دیگری شود." });
 
             var ancestorId = parentId;
-            while (ancestorId.HasValue)
+            var visited = new HashSet<int>();
+            while (ancestorId.HasValue && visited.Add(ancestorId.Value))
             {
                 if (ancestorId.Value == id)
                     return Json(new { success = false, message = "جابجایی باعث ایجاد چرخه در درختواره می‌شود." });
@@ -211,12 +213,41 @@ public sealed class EngineeringDocumentsController(
             }
         }
 
+        var oldParentTitle = originalParentId.HasValue
+            ? await db.EngineeringDocumentNodes.Where(x => x.Id == originalParentId.Value)
+                .Select(x => x.Title).FirstOrDefaultAsync()
+            : "ریشه";
+        var newParentTitle = parentId.HasValue
+            ? await db.EngineeringDocumentNodes.Where(x => x.Id == parentId.Value)
+                .Select(x => x.Title).FirstOrDefaultAsync()
+            : "ریشه";
+
+        await using var transaction = await db.Database.BeginTransactionAsync(HttpContext.RequestAborted);
+        var destinationSiblings = await db.EngineeringDocumentNodes
+            .Where(x => x.ParentId == parentId && x.Id != id)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Title)
+            .ToListAsync(HttpContext.RequestAborted);
+        var insertAt = Math.Clamp(position, 0, destinationSiblings.Count);
+        destinationSiblings.Insert(insertAt, node);
         node.ParentId = parentId;
-        node.SortOrder = Math.Max(0, position) * 10;
         node.UpdatedAtUtc = DateTime.UtcNow;
-        await db.SaveChangesAsync();
-        await audit.WriteAsync("جابجایی گره آرشیو مستندات مهندسی", nameof(EngineeringDocumentNode), id.ToString(),
-            "گره «" + node.Title + "» جابجا شد.");
+        for (var index = 0; index < destinationSiblings.Count; index++)
+            destinationSiblings[index].SortOrder = (index + 1) * 10;
+
+        if (originalParentId != parentId)
+        {
+            var oldSiblings = await db.EngineeringDocumentNodes
+                .Where(x => x.ParentId == originalParentId && x.Id != id)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.Title)
+                .ToListAsync(HttpContext.RequestAborted);
+            for (var index = 0; index < oldSiblings.Count; index++)
+                oldSiblings[index].SortOrder = (index + 1) * 10;
+        }
+
+        await db.SaveChangesAsync(HttpContext.RequestAborted);
+        await transaction.CommitAsync(HttpContext.RequestAborted);
+        await audit.WriteAsync("جابجایی و مرتب‌سازی گره آرشیو مستندات مهندسی", nameof(EngineeringDocumentNode), id.ToString(),
+            $"گره «{node.Title}» از «{oldParentTitle}» به «{newParentTitle}» منتقل و در موقعیت {insertAt + 1} مرتب شد.");
         return Json(new { success = true });
     }
 

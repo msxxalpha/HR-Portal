@@ -1656,6 +1656,30 @@ public class QualityAuditsController(HRPortalDbContext db, AuditService audit) :
         if (!ActorId.HasValue) return Forbid();
         var task = await GetPendingTaskAsync(taskId, ActorId.Value, QualityAuditTaskTypes.RootCauseAnalysis);
         if (task is null || task.NonconformityId != id) return NotFound();
+
+        if (task.Nonconformity.Status == QualityAuditNonconformityStatuses.ReviewRejected)
+        {
+            var lastReturnedRound = await db.QualityAuditReviewRounds.AsNoTracking()
+                .Include(x => x.ReviewedByEmployee)
+                .Where(x => x.NonconformityId == id && x.Status == "Rejected")
+                .OrderByDescending(x => x.RoundNumber)
+                .FirstOrDefaultAsync();
+
+            ViewBag.LeadAuditorFeedback = lastReturnedRound is null ? null : new
+            {
+                lastReturnedRound.RoundNumber,
+                Reason = lastReturnedRound.ReasonTitleSnapshot,
+                Comment = lastReturnedRound.ReviewerComment,
+                ReviewerName = lastReturnedRound.ReviewedByEmployee is null
+                    ? null
+                    : (lastReturnedRound.ReviewedByEmployee.FirstName + " " +
+                       lastReturnedRound.ReviewedByEmployee.LastName).Trim(),
+                ReviewedAt = lastReturnedRound.ReviewedAtUtc.HasValue
+                    ? PersianDateService.FormatDateTime(lastReturnedRound.ReviewedAtUtc.Value.ToLocalTime())
+                    : null
+            };
+        }
+
         return View(task.Nonconformity);
     }
 

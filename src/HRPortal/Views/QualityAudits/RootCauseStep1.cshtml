@@ -8,6 +8,25 @@
 <div class="qa">
     <section class="qa-page-head"><div><span class="qa-eyebrow">ویزارد تحلیل علل و برنامه اقدام · مرحله ۱ از ۶</span><h1>مرور عدم انطباق ارجاع‌شده</h1><p>پیش از تحلیل علت، شرح مغایرت و الزام مرجع را مطالعه کنید.</p></div><a class="qa-btn qa-btn-outline" href="/Workflow/Inbox">بازگشت به کارتابل</a></section>
     <div class="qa-stepper"><span class="active">۱. مرور مغایرت</span><i></i><span>۲. تحلیل عوامل 6M</span><i></i><span>۳. روش 5Why</span><i></i><span>۴. اقدامات واکنشی</span><i></i><span>۵. اقدامات اصلاحی</span><i></i><span>۶. پیش‌نمایش</span></div>
+    @if (ViewBag.LeadAuditorFeedback is not null)
+    {
+        var feedback = ViewBag.LeadAuditorFeedback;
+        <section class="qa-alert qa-alert-warning" role="note" aria-label="ملاحظات سرممیز برای بازنگری">
+            <strong>ملاحظات سرممیز درباره بازنگری قبلی · دور @feedback.RoundNumber</strong>
+            @if (!string.IsNullOrWhiteSpace((string?)feedback.Reason))
+            {
+                <p><b>علت بازگشت:</b> @feedback.Reason</p>
+            }
+            @if (!string.IsNullOrWhiteSpace((string?)feedback.Comment))
+            {
+                <p><b>ملاحظات سرممیز:</b> @feedback.Comment</p>
+            }
+            @if (!string.IsNullOrWhiteSpace((string?)feedback.ReviewerName) || !string.IsNullOrWhiteSpace((string?)feedback.ReviewedAt))
+            {
+                <small>بررسی‌کننده: @(feedback.ReviewerName ?? "سرممیز") · @(feedback.ReviewedAt ?? "")</small>
+            }
+        </section>
+    }
     <section class="qa-card">
         <div class="qa-section-head"><h2>مشخصات عدم انطباق</h2><span class="qa-chip qa-code">@Model.NonconformityCode</span></div>
         <div class="qa-summary-grid">

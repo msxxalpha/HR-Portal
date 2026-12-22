@@ -50,6 +50,11 @@
             <button class="btn btn-main btn-sm" type="button" id="addDocumentButton" disabled>＋ مستند جدید</button>
         </div>
         <div id="nodeDocumentsEmpty" class="empty engineering-doc-empty">هنوز گره‌ای انتخاب نشده است.</div>
+        <div id="nodeDocumentsTools" class="engineering-document-tools" hidden>
+            <input type="search" id="nodeDocumentsSearch" placeholder="جستجوی لحظه‌ای در تمام ستون‌های فهرست فایل‌ها..." autocomplete="off" aria-label="جستجو در فایل‌های بارگذاری‌شده" />
+            <span id="nodeDocumentsCount" class="engineering-result-count"></span>
+        </div>
+        <div id="nodeDocumentsNoResults" class="empty engineering-doc-empty" hidden>مستندی با عبارت جستجو‌شده پیدا نشد.</div>
         <div class="table-wrap" id="nodeDocumentsWrap" hidden>
             <table class="engineering-doc-table">
                 <thead><tr><th>عنوان مستند</th><th>نوع</th><th>محصول / قطعه مرتبط</th><th>شماره / بازنگری</th><th>تاریخ انتشار</th><th>نسخه جاری</th><th>وضعیت</th><th>عملیات</th></tr></thead>
@@ -210,6 +215,11 @@
             actions.push(["create", nodeId === "root" ? "＋ افزودن گره اصلی" : "＋ افزودن زیرگره"]);
         if (node) {
             actions.push(["edit", "ویرایش عنوان گره"]);
+            const parentKey = node.parentId == null ? "root" : String(node.parentId);
+            const siblings = sorted(childrenByParent.get(parentKey) || []);
+            const siblingIndex = siblings.findIndex(item => String(item.id) === String(nodeId));
+            if (siblingIndex > 0) actions.push(["moveUp", "↑ انتقال به بالا"]);
+            if (siblingIndex >= 0 && siblingIndex < siblings.length - 1) actions.push(["moveDown", "↓ انتقال به پایین"]);
             if (!hasDocuments(nodeId) || isAdmin) actions.push(["delete", "حذف گره"]);
             if (leaf(nodeId)) actions.push(["upload", "بارگذاری مستند"]);
         }
@@ -239,7 +249,12 @@
         rootRow.addEventListener("contextmenu", e => { e.preventDefault(); showMenu("root",e.clientX,e.clientY); });
         rootRow.addEventListener("dragover", e => { e.preventDefault(); rootRow.classList.add("is-drop-target"); });
         rootRow.addEventListener("dragleave", () => rootRow.classList.remove("is-drop-target"));
-        rootRow.addEventListener("drop", e => { e.preventDefault(); rootRow.classList.remove("is-drop-target"); moveNode("root"); });
+        rootRow.addEventListener("drop", e => {
+            e.preventDefault();
+            rootRow.classList.remove("is-drop-target");
+            const sourceId = e.dataTransfer.getData("text/plain") || draggedId;
+            moveNode(sourceId, "root", "inside");
+        });
         root.appendChild(rootRow);
         const list = create("ul", "org-tree-children");
         appendNodes(list, "root", term);
@@ -283,15 +298,27 @@
                 document.querySelectorAll(".is-drop-target").forEach(x => x.classList.remove("is-drop-target"));
             });
             row.addEventListener("dragover", e => {
-                if (!draggedId || draggedId === id) return;
+                const sourceId = e.dataTransfer.getData("text/plain") || draggedId;
+                if (!sourceId || sourceId === id) return;
                 e.preventDefault();
-                row.classList.add("is-drop-target");
+                e.dataTransfer.dropEffect = "move";
+                const bounds = row.getBoundingClientRect();
+                const relativeY = (e.clientY - bounds.top) / Math.max(bounds.height, 1);
+                const placement = relativeY < 0.25 ? "before" : relativeY > 0.75 ? "after" : "inside";
+                row.dataset.dropPlacement = placement;
+                row.classList.remove("drop-before", "drop-after", "drop-inside");
+                row.classList.add("is-drop-target", "drop-" + placement);
             });
-            row.addEventListener("dragleave", () => row.classList.remove("is-drop-target"));
+            row.addEventListener("dragleave", e => {
+                if (row.contains(e.relatedTarget)) return;
+                row.classList.remove("is-drop-target", "drop-before", "drop-after", "drop-inside");
+            });
             row.addEventListener("drop", e => {
                 e.preventDefault(); e.stopPropagation();
-                row.classList.remove("is-drop-target");
-                moveNode(id);
+                const sourceId = e.dataTransfer.getData("text/plain") || draggedId;
+                const placement = row.dataset.dropPlacement || "inside";
+                row.classList.remove("is-drop-target", "drop-before", "drop-after", "drop-inside");
+                moveNode(sourceId, id, placement);
             });
             li.appendChild(row);
 
@@ -331,6 +358,9 @@
         }
         const node = nodeById.get(selectedNodeId);
         nodeDocuments = [];
+        $("nodeDocumentsSearch").value = "";
+        $("nodeDocumentsTools").hidden = true;
+        $("nodeDocumentsNoResults").hidden = true;
         $("nodeDocumentsBody").innerHTML = "";
         $("nodeDocumentsEmpty").hidden = false;
         $("nodeDocumentsWrap").hidden = true;
@@ -355,8 +385,25 @@
     function renderNodeDocuments() {
         const body = $("nodeDocumentsBody");
         body.innerHTML = "";
+        const term = ($("nodeDocumentsSearch").value || "").trim().toLocaleLowerCase();
+        const filteredDocuments = nodeDocuments.filter(doc => {
+            const publishState = !doc.isActive ? "غیرفعال" : doc.isPublished ? "منتشرشده" : "انتشار نیافته";
+            const searchable = [
+                doc.title, doc.typeTitle, doc.relatedProductCode, doc.relatedProductTitle,
+                doc.documentNumber, doc.revisionLabel, doc.publishDate, doc.versionNumber,
+                publishState, "بارگذاری نسخه جدید سوابق نسخه‌ها",
+                doc.isPublished && doc.isActive ? "غیرفعال‌سازی" : "",
+                !doc.isPublished && !doc.hasBeenPublished ? "حذف پیش‌نویس" : ""
+            ].join(" ").toLocaleLowerCase();
+            return !term || searchable.includes(term);
+        });
         $("nodeDocumentsEmpty").hidden = nodeDocuments.length > 0;
-        $("nodeDocumentsWrap").hidden = nodeDocuments.length === 0;
+        $("nodeDocumentsTools").hidden = nodeDocuments.length === 0;
+        $("nodeDocumentsNoResults").hidden = nodeDocuments.length === 0 || filteredDocuments.length > 0;
+        $("nodeDocumentsWrap").hidden = filteredDocuments.length === 0;
+        $("nodeDocumentsCount").textContent =
+            new Intl.NumberFormat("fa-IR").format(filteredDocuments.length) + " از " +
+            new Intl.NumberFormat("fa-IR").format(nodeDocuments.length) + " مستند";
         if (!nodeDocuments.length) {
             $("nodeDocumentsEmpty").textContent = selectedNodeId
                 ? (leaf(selectedNodeId) ? "برای این گره هنوز مستندی ثبت نشده است." : "این گره دارای زیرگره است و محل بارگذاری سند نیست.")
@@ -364,7 +411,7 @@
             return;
         }
 
-        nodeDocuments.forEach(doc => {
+        filteredDocuments.forEach(doc => {
             const row = create("tr");
             const publishState = !doc.isActive ? "غیرفعال" : doc.isPublished ? "منتشرشده" : "انتشار نیافته";
             [
@@ -436,6 +483,22 @@
         if (action === "create") return openNodeModal("create",id);
         if (action === "edit") return openNodeModal("edit",id);
         if (action === "upload") return openDocumentModal(null);
+        if (action === "moveUp" || action === "moveDown") {
+            const node = nodeById.get(String(id));
+            if (!node) return;
+            const parentKey = node.parentId == null ? "root" : String(node.parentId);
+            const siblings = sorted(childrenByParent.get(parentKey) || []);
+            const index = siblings.findIndex(item => String(item.id) === String(id));
+            const targetPosition = index + (action === "moveUp" ? -1 : 1);
+            if (index < 0 || targetPosition < 0 || targetPosition >= siblings.length) return;
+            const parentId = node.parentId == null ? "" : node.parentId;
+            try {
+                const result = await post("/EngineeringDocuments/MoveNode",{id,parentId,position:targetPosition});
+                if (!result.success) return alert(result.message || "تغییر ترتیب گره انجام نشد.");
+                window.location.href = "/EngineeringDocuments/Manage?nodeId=" + encodeURIComponent(id);
+            } catch(error) { alert(error.message); }
+            return;
+        }
         if (action === "delete") {
             const node = nodeById.get(String(id));
             if (!confirm("گره «" + (node?.title || "") + "» و تمام اطلاعات مستندها و فایل‌های ذخیره‌شده در آن حذف شود؟ این عملیات قابل بازگشت نیست.")) return;
@@ -447,8 +510,12 @@
         }
     }
 
+    let returnNodeIdAfterCreate = null;
     function openNodeModal(mode,id) {
         const node = mode === "edit" ? nodeById.get(String(id)) : null;
+        returnNodeIdAfterCreate = mode === "create" && selectedNodeId && id !== "root"
+            ? selectedNodeId
+            : null;
         $("nodeModalTitle").textContent = node ? "ویرایش عنوان گره" : "افزودن گره";
         $("engineeringNodeId").value = node ? node.id : "";
         $("engineeringNodeParentId").value = mode === "create" && id !== "root" ? id : "";
@@ -472,20 +539,45 @@
                 error.classList.remove("hidden");
                 return;
             }
-            window.location.href = "/EngineeringDocuments/Manage" + (result.id ? "?nodeId=" + result.id : "");
+            const nodeToKeepSelected = id
+                ? id
+                : (returnNodeIdAfterCreate || result.id);
+            returnNodeIdAfterCreate = null;
+            window.location.href = "/EngineeringDocuments/Manage" +
+                (nodeToKeepSelected ? "?nodeId=" + encodeURIComponent(nodeToKeepSelected) : "");
         } catch(ex) {
             error.textContent = ex.message;
             error.classList.remove("hidden");
         }
     });
 
-    async function moveNode(targetId) {
-        const sourceId = draggedId || (window.event?.dataTransfer?.getData("text/plain"));
-        if (!sourceId) return;
-        const childList = childrenByParent.get(targetId === "root" ? "root" : String(targetId)) || [];
-        const parentId = targetId === "root" ? "" : targetId;
+    async function moveNode(sourceId,targetId,placement) {
+        if (!sourceId || (targetId !== "root" && String(sourceId) === String(targetId))) return;
+        let parentId = "";
+        let position = 0;
+        if (targetId === "root") {
+            const rootSiblings = sorted(childrenByParent.get("root") || [])
+                .filter(item => String(item.id) !== String(sourceId));
+            position = rootSiblings.length;
+        } else {
+            const target = nodeById.get(String(targetId));
+            if (!target) return;
+            if (placement === "inside") {
+                parentId = target.id;
+                position = sorted(childrenByParent.get(String(target.id)) || [])
+                    .filter(item => String(item.id) !== String(sourceId)).length;
+            } else {
+                parentId = target.parentId == null ? "" : target.parentId;
+                const parentKey = target.parentId == null ? "root" : String(target.parentId);
+                const siblings = sorted(childrenByParent.get(parentKey) || [])
+                    .filter(item => String(item.id) !== String(sourceId));
+                const targetIndex = siblings.findIndex(item => String(item.id) === String(targetId));
+                if (targetIndex < 0) return;
+                position = targetIndex + (placement === "after" ? 1 : 0);
+            }
+        }
         try {
-            const result = await post("/EngineeringDocuments/MoveNode",{id:sourceId,parentId,position:childList.length});
+            const result = await post("/EngineeringDocuments/MoveNode",{id:sourceId,parentId,position});
             if (!result.success) return alert(result.message || "جابجایی گره انجام نشد.");
             window.location.href = "/EngineeringDocuments/Manage?nodeId=" + encodeURIComponent(sourceId);
         } catch(ex) { alert(ex.message); }
@@ -613,6 +705,7 @@
     $("uploadDocumentButton").addEventListener("click",() => openDocumentModal(null));
     $("addDocumentButton").addEventListener("click",() => openDocumentModal(null));
     $("treeSearch").addEventListener("input",renderTree);
+    $("nodeDocumentsSearch").addEventListener("input",renderNodeDocuments);
     $("expandTree").addEventListener("click",() => { collapsed.clear(); renderTree(); });
     $("collapseTree").addEventListener("click",() => { nodes.forEach(n => collapsed.add(String(n.id))); renderTree(); });
 

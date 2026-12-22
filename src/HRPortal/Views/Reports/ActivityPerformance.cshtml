@@ -109,7 +109,8 @@
             </div>
         </section>
 
-        <section class="exec-kpis">
+        <section class="exec-kpis exec-kpis-time">
+            <div class="exec-kpi" style="--accent:#0f766e"><span class="kpi-label">میانگین زمان اقدام</span><strong>@Model.AverageActionDays.ToString("N1")</strong><small>روز؛ از ایجاد وظیفه در کارتابل تا اقدام و تعیین تکلیف آن</small></div>
             <div class="exec-kpi" style="--accent:#475569"><span class="kpi-label">میانگین زمان تکمیل</span><strong>@Model.AverageCompletionDays.ToString("N1")</strong><small>روز؛ فقط درخواست‌های دارای زمان تکمیل معتبر</small></div>
             <div class="exec-kpi" style="--accent:#64748b"><span class="kpi-label">در گردش</span><strong>@Model.InProgressCount.ToString("N0")</strong><small>نیازمند پیگیری کارتابلی</small></div>
             <div class="exec-kpi" style="--accent:#dc2626"><span class="kpi-label">نیازمند توجه کیفی</span><strong>@Model.Rows.Count(x => x.QualityClass == "danger" || x.QualityClass == "warning")</strong><small>رد، برگشت، ماندگاری بالا یا مالک مرحله نامشخص</small></div>
@@ -130,7 +131,7 @@
             {
                 <div class="exec-table-wrap">
                     <table class="exec-table" id="requestTable">
-                        <thead><tr><th>درخواست</th><th>نوع اصلی گردش کار / تعریف</th><th>جهت</th><th>درخواست‌کننده</th><th>وضعیت</th><th>مرحله جاری</th><th>مالک/کارتابل جاری</th><th>تاریخ ثبت</th><th>سن گردش</th><th>آخرین اقدام</th><th>نشانگر کیفی</th><th>جزئیات</th></tr></thead>
+                        <thead><tr><th>درخواست</th><th>نوع اصلی گردش کار / تعریف</th><th>جهت</th><th>درخواست‌کننده</th><th>وضعیت</th><th>مرحله جاری</th><th>مالک/کارتابل جاری</th><th>تاریخ ثبت</th><th>سن گردش</th><th>مدت تکمیل گردش</th><th>آخرین اقدام</th><th>نشانگر کیفی</th><th>جزئیات</th></tr></thead>
                         <tbody>
                         @foreach (var row in Model.Rows)
                         {
@@ -144,6 +145,9 @@
                                 <td data-label="مالک / کارتابل">@row.CurrentOwner</td>
                                 <td data-label="تاریخ ثبت" data-sort="@row.StartedAt.Ticks">@row.StartedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
                                 <td data-label="سن گردش">@row.AgeDays روز</td>
+                                <td data-label="مدت تکمیل گردش" data-sort="@(row.CompletionDurationDays?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")">
+                                    @(row.CompletionDurationDays.HasValue ? row.CompletionDurationDays.Value.ToString("N1") + " روز" : "—")
+                                </td>
                                 <td data-label="آخرین اقدام">@row.LastAction@if (!string.IsNullOrWhiteSpace(row.LastComment)) { <div class="exec-muted" title="@row.LastComment">@row.LastComment</div> }</td>
                                 <td data-label="نشانگر کیفی"><span class="exec-pill @row.QualityClass">@(row.QualityClass == "danger" ? "●" : row.QualityClass == "warning" ? "▲" : row.QualityClass == "success" ? "✓" : "●") @row.QualitySignal</span></td>
                                 <td data-label="جزئیات"><a class="exec-row-link" href="/Workflow/Details/@row.Id">مشاهده تاریخچه ←</a></td>

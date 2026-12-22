@@ -23,6 +23,7 @@ public class ExecutiveWorkflowReportViewModel
     public int CancelledCount { get; set; }
     public int PendingTaskCount { get; set; }
     public int AgingCount { get; set; }
+    public double AverageActionDays { get; set; }
     public double AverageCompletionDays { get; set; }
     public List<ExecutiveWorkflowTypeOption> WorkflowOptions { get; set; } = [];
     public List<ExecutiveWorkflowEmployeeOption> EmployeeOptions { get; set; } = [];
@@ -70,6 +71,7 @@ public class ExecutiveWorkflowReportRow
     public string CurrentOwner { get; set; } = "";
     public DateTime StartedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
+    public double? CompletionDurationDays { get; set; }
     public int AgeDays { get; set; }
     public string QualitySignal { get; set; } = "";
     public string QualityClass { get; set; } = "";

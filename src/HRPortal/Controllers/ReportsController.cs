@@ -266,6 +266,13 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
                     : t.AssignedPosition?.Title ?? t.WorkflowStep.OrganizationNode?.Title ?? t.WorkflowStep.Title)
                 .FirstOrDefault() ?? instance.CurrentStep?.OrganizationNode?.Title ?? instance.CurrentStep?.Title ?? "—";
             var latestHistory = instance.History.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id).FirstOrDefault();
+            var isStopped = instance.Status == "Cancelled" && instance.History.Any(h => h.Action == "Stop");
+            var hasFinalOrStoppedStatus = instance.Status is "Approved" or "Completed" or "CompletedBySkip"
+                or "Rejected" or "Returned" or "Stopped" || isStopped;
+            double? completionDurationDays = hasFinalOrStoppedStatus &&
+                instance.CompletedAt.HasValue && instance.CompletedAt.Value >= instance.StartedAt
+                    ? Math.Round((instance.CompletedAt.Value - instance.StartedAt).TotalDays, 1)
+                    : null;
             var ageDays = Math.Max(0, (int)Math.Floor((DateTime.UtcNow - instance.StartedAt).TotalDays));
             var statusTitle = instance.Status switch
             {
@@ -312,6 +319,7 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
                 CurrentOwner = currentOwner,
                 StartedAt = instance.StartedAt,
                 CompletedAt = instance.CompletedAt,
+                CompletionDurationDays = completionDurationDays,
                 AgeDays = ageDays,
                 QualitySignal = qualitySignal,
                 QualityClass = qualityClass,
@@ -380,9 +388,22 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
         model.CancelledCount = model.Rows.Count(x => x.Status == "Cancelled");
         model.PendingTaskCount = instances.Where(i => model.Rows.Any(r => r.Id == i.Id)).SelectMany(i => i.Tasks).Count(t => t.Status == "Pending");
         model.AgingCount = model.Rows.Count(x => x.Status == "InProgress" && x.AgeDays >= 7);
-        var completedRows = model.Rows.Where(x => x.CompletedAt.HasValue && x.CompletedAt.Value >= x.StartedAt).ToList();
+        // Measure actual time spent in inbox tasks: only tasks that a user completed
+        // count as an action; pending, cancelled, superseded and system-rerouted tasks do not.
+        var reportInstanceIds = model.Rows.Select(x => x.Id).ToHashSet();
+        var completedTaskDurations = instances
+            .Where(x => reportInstanceIds.Contains(x.Id))
+            .SelectMany(x => x.Tasks)
+            .Where(t => t.Status == "Completed" && t.CompletedAt.HasValue && t.CompletedAt.Value >= t.CreatedAt)
+            .Select(t => (t.CompletedAt!.Value - t.CreatedAt).TotalDays)
+            .ToList();
+        model.AverageActionDays = completedTaskDurations.Count == 0 ? 0 :
+            Math.Round(completedTaskDurations.Average(), 1);
+
+        // End-to-end workflow duration is meaningful only for terminal or stopped workflows.
+        var completedRows = model.Rows.Where(x => x.CompletionDurationDays.HasValue).ToList();
         model.AverageCompletionDays = completedRows.Count == 0 ? 0 :
-            Math.Round(completedRows.Average(x => (x.CompletedAt!.Value - x.StartedAt).TotalDays), 1);
+            Math.Round(completedRows.Average(x => x.CompletionDurationDays!.Value), 1);
 
         model.StatusChart =
         [

@@ -267,8 +267,9 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
                 .FirstOrDefault() ?? instance.CurrentStep?.OrganizationNode?.Title ?? instance.CurrentStep?.Title ?? "—";
             var latestHistory = instance.History.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id).FirstOrDefault();
             var isStopped = instance.Status == "Cancelled" && instance.History.Any(h => h.Action == "Stop");
-            var hasFinalOrStoppedStatus = instance.Status is "Approved" or "Completed" or "CompletedBySkip"
-                or "Rejected" or "Returned" or "Stopped" || isStopped;
+            var hasFinalOrStoppedStatus =
+                (instance.Status is "Approved" or "Completed" or "CompletedBySkip" or "Rejected" or "Returned" or "Stopped") ||
+                isStopped;
             double? completionDurationDays = hasFinalOrStoppedStatus &&
                 instance.CompletedAt.HasValue && instance.CompletedAt.Value >= instance.StartedAt
                     ? Math.Round((instance.CompletedAt.Value - instance.StartedAt).TotalDays, 1)

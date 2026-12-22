@@ -388,13 +388,16 @@ public class ReportsController(HRPortalDbContext db, RoleService roles) : Contro
         model.CancelledCount = model.Rows.Count(x => x.Status == "Cancelled");
         model.PendingTaskCount = instances.Where(i => model.Rows.Any(r => r.Id == i.Id)).SelectMany(i => i.Tasks).Count(t => t.Status == "Pending");
         model.AgingCount = model.Rows.Count(x => x.Status == "InProgress" && x.AgeDays >= 7);
-        // Measure actual time spent in inbox tasks: only tasks that a user completed
-        // count as an action; pending, cancelled, superseded and system-rerouted tasks do not.
+        // Measure the full inbox lifecycle from task creation until it leaves the cartable.
+        // Count completed tasks, tasks superseded when their stage is resolved/skipped,
+        // and tasks closed by an explicit workflow stop; exclude deletion closures.
         var reportInstanceIds = model.Rows.Select(x => x.Id).ToHashSet();
         var completedTaskDurations = instances
             .Where(x => reportInstanceIds.Contains(x.Id))
             .SelectMany(x => x.Tasks)
-            .Where(t => t.Status == "Completed" && t.CompletedAt.HasValue && t.CompletedAt.Value >= t.CreatedAt)
+            .Where(t => t.CompletedAt.HasValue && t.CompletedAt.Value >= t.CreatedAt &&
+                (t.Status == "Completed" || t.Status == "Superseded" ||
+                 (t.Status == "Cancelled" && t.Action == "Stop")))
             .Select(t => (t.CompletedAt!.Value - t.CreatedAt).TotalDays)
             .ToList();
         model.AverageActionDays = completedTaskDurations.Count == 0 ? 0 :

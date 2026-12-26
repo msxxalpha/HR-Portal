@@ -1,0 +1,51 @@
+@model HRPortal.Models.OrganizationalAttitudeResponse
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "اصلاح پاسخ نگرش‌سنجی";
+    var groups = Model.Answers.GroupBy(x => x.QuestionTypeSnapshot).ToList();
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero"><div><span class="oa-eyebrow">مدیریت و اصلاح سوابق</span><h1>اصلاح پاسخ نگرش‌سنجی</h1><p>@Model.FullNameSnapshot · شماره پرسنلی @Model.PersonnelNumberSnapshot · @Model.Period.Title</p></div><div class="oa-hero-mark" aria-hidden="true">✎</div></section>
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+    <section class="oa-card">
+        <div class="oa-note">اصلاح امتیازهای پاسخ فقط با ثبت علت امکان‌پذیر است. امتیاز قبلی و مقدار جدید در رویداد ممیزی سامانه ثبت می‌شوند.</div>
+        <form method="post" action="/OrganizationalAttitudeAdmin/SaveResponse">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.Id" />
+            @foreach (var group in groups)
+            {
+                <div class="oa-answer-edit-group">
+                    <div class="oa-admin-heading"><div><h2>@group.Key</h2><p>@group.Count() پرسش</p></div></div>
+                    <div class="oa-table-wrap">
+                        <table class="oa-admin-table">
+                            <thead><tr><th>کد</th><th>پرسش</th><th>امتیاز ثبت‌شده / اصلاح</th></tr></thead>
+                            <tbody>
+                            @foreach (var answer in group.OrderBy(x => x.SortOrderSnapshot))
+                            {
+                                <tr><td><span class="oa-question-code">@answer.QuestionCodeSnapshot</span></td><td><strong>@answer.QuestionTitleSnapshot</strong></td>
+                                    <td><select name="scores[@answer.Id]" required>
+                                        @for (var score = 1; score <= 5; score++)
+                                        {
+                                            var label = score switch { 1 => "کاملاً مخالفم", 2 => "مخالفم", 3 => "نه موافقم نه مخالفم", 4 => "موافقم", _ => "کاملاً موافقم" };
+                                            <option value="@score" selected="@(answer.Score == score)">@label (@score)</option>
+                                        }
+                                    </select></td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+            <label class="oa-field oa-reason-field">علت اصلاح (الزامی)
+                <textarea name="reason" rows="3" maxlength="500" required placeholder="علت اصلاح امتیازهای پاسخ را توضیح دهید..."></textarea>
+            </label>
+            <div class="oa-grand-total"><span>مجموع فعلی امتیاز</span><strong>@Model.TotalScore</strong></div>
+            <div class="oa-admin-actions"><button type="submit" class="oa-btn primary">ذخیره اصلاحات و ثبت در لاگ ممیزی</button><a class="oa-btn secondary" href="/OrganizationalAttitudeAdmin/Responses?periodId=@Model.PeriodId">بازگشت</a></div>
+        </form>
+    </section>
+</div>
+<style>
+.oa-answer-edit-group{margin:18px 0}.oa-answer-edit-group .oa-admin-heading{margin-bottom:8px}.oa-answer-edit-group h2{margin:0;color:#224c6c;font-size:.95rem}.oa-admin-table select{min-width:190px;padding:8px 10px;border:1px solid #d5dee7;border-radius:8px;background:#fff;font:inherit}.oa-reason-field{margin-top:22px;max-width:none}.oa-reason-field textarea{width:100%;box-sizing:border-box;padding:12px;border:1px solid #d5dee7;border-radius:9px;font:inherit}.oa-admin-actions{display:flex;gap:10px;flex-wrap:wrap}
+</style>

@@ -295,6 +295,67 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         return View(responses);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> EditResponse(int id)
+    {
+        var response = await db.OrganizationalAttitudeResponses.AsNoTracking()
+            .Include(x => x.Period)
+            .Include(x => x.Answers)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        return response is null ? NotFound() : View(response);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveResponse(int id, string reason)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+        {
+            TempData["Error"] = "ثبت علت اصلاح (حداکثر ۵۰۰ نویسه) الزامی است.";
+            return RedirectToAction(nameof(EditResponse), new { id });
+        }
+
+        var response = await db.OrganizationalAttitudeResponses
+            .Include(x => x.Answers)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (response is null) return NotFound();
+
+        var form = await Request.ReadFormAsync();
+        var changes = new List<string>();
+        var newTotal = 0;
+        foreach (var answer in response.Answers)
+        {
+            var raw = form[$"scores[{answer.Id}]"].ToString();
+            if (!int.TryParse(raw, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var score) ||
+                score is < 1 or > 5)
+            {
+                TempData["Error"] = $"امتیاز معتبر برای پرسش {answer.QuestionCodeSnapshot} انتخاب نشده است.";
+                return RedirectToAction(nameof(EditResponse), new { id });
+            }
+
+            if (answer.Score != score)
+                changes.Add($"{answer.QuestionCodeSnapshot}:{answer.Score}->{score}");
+            answer.Score = score;
+            newTotal += score;
+        }
+
+        var oldTotal = response.TotalScore;
+        response.TotalScore = newTotal;
+        await db.SaveChangesAsync();
+
+        var changeSummary = changes.Count == 0
+            ? "بدون تغییر در امتیاز پرسش‌ها"
+            : string.Join("، ", changes.Take(20));
+        await audit.WriteAsync(
+            "اصلاح پاسخ نگرش‌سنجی",
+            "OrganizationalAttitudeResponse",
+            response.Id.ToString(),
+            $"علت: {reason.Trim()} | مجموع: {oldTotal} به {newTotal} | تغییرات: {changeSummary}");
+
+        TempData["Success"] = "اصلاح امتیازهای پاسخ با ذکر علت و ثبت رویداد ممیزی انجام شد.";
+        return RedirectToAction(nameof(Responses), new { periodId = response.PeriodId });
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteResponse(int id)
     {

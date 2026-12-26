@@ -50,6 +50,9 @@
                             </details>
                         </td>
                         <td>
+                            <div class="oa-row-actions">
+                                <a class="oa-small-link" href="/OrganizationalAttitudeAdmin/EditResponse?id=@response.Id">اصلاح امتیازها</a>
+                            </div>
                             <form method="post" action="/OrganizationalAttitudeAdmin/DeleteResponse" onsubmit="return confirm('با حذف این پاسخ، امتیازهای ثبت‌شده آن نیز حذف می‌شود. ادامه می‌دهید؟');">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@response.Id" />

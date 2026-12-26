@@ -369,17 +369,24 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         await db.SaveChangesAsync();
 
         var today = MonthlyPerformanceService.NowIran().Date;
-        if (!period.IsDeleted &&
-            period.ClosedReason == "تکمیل حجم نمونه" &&
-            period.ResponseStartDate.Date <= today &&
-            period.ResponseEndDate.Date >= today)
+        if (!period.IsDeleted && period.ClosedReason == "تکمیل حجم نمونه")
         {
             var remaining = await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == period.Id);
             if (remaining < period.SampleSize)
             {
-                period.IsEnabled = true;
-                period.ClosedReason = null;
-                period.ClosedAtUtc = null;
+                if (period.ResponseStartDate.Date <= today && period.ResponseEndDate.Date >= today)
+                {
+                    period.IsEnabled = true;
+                    period.ClosedReason = null;
+                    period.ClosedAtUtc = null;
+                }
+                else if (today > period.ResponseEndDate.Date)
+                {
+                    period.IsEnabled = false;
+                    period.ClosedReason = "پایان مهلت";
+                    period.ClosedAtUtc = DateTime.UtcNow;
+                }
+
                 period.UpdatedAtUtc = DateTime.UtcNow;
                 await db.SaveChangesAsync();
             }
@@ -573,7 +580,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
     {
         if (period.IsDeleted) return "بایگانی";
         if (responseCount >= period.SampleSize) return "تکمیل حجم نمونه";
-        if (!period.IsEnabled) return "غیرفعال توسط مدیر";
+        if (period.ClosedReason == "پایان مهلت") return "پایان مهلت";
+        if (!period.IsEnabled) return period.ClosedReason ?? "غیرفعال توسط مدیر";
         if (today < period.ResponseStartDate.Date) return "در انتظار شروع";
         if (today > period.ResponseEndDate.Date) return "پایان مهلت";
         return "فعال";

@@ -1,0 +1,111 @@
+@model HRPortal.Models.OrganizationalAttitudePeriodsVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "دوره‌های نگرش‌سنجی سازمانی";
+    var editing = Model.Editing;
+    var activeRows = Model.Rows.Where(x => !x.Period.IsDeleted).ToList();
+    var archivedRows = Model.Rows.Where(x => x.Period.IsDeleted).ToList();
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero">
+        <div><span class="oa-eyebrow">مدیریت و برنامه‌ریزی</span><h1>دوره‌های نگرش‌سنجی سازمانی</h1><p>تعریف بازه دوره، مهلت پاسخ‌گویی، حجم نمونه و مدیریت تمدید دوره‌ها</p></div>
+        <div class="oa-hero-mark" aria-hidden="true">◷</div>
+    </section>
+    @if (TempData["Success"] is string success) { <div class="oa-alert success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+
+    <section class="oa-card">
+        <div class="oa-admin-heading"><div><h2>@(editing is null ? "تعریف دوره جدید" : "ویرایش دوره «" + editing.Title + "»")</h2><p>تاریخ‌ها بر اساس تقویم هجری شمسی ثبت می‌شوند.</p></div><a class="oa-admin-link" href="/OrganizationalAttitudeAdmin/Questions">مدیریت بانک پرسش‌ها ←</a></div>
+        <form method="post" action="/OrganizationalAttitudeAdmin/SavePeriod">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@(editing?.Id ?? 0)" />
+            <div class="oa-admin-grid">
+                <label class="oa-field">کد دوره <input name="code" value="@editing?.Code" maxlength="100" placeholder="تولید خودکار در صورت خالی‌بودن" /></label>
+                <label class="oa-field">عنوان دوره * <input name="title" value="@editing?.Title" maxlength="200" required placeholder="مثلاً نگرش‌سنجی سال ۱۴۰۵" /></label>
+                <label class="oa-field">شروع دوره *
+                    <input type="text" name="periodStartJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۵/۰۱/۰۱" value="@(editing is null ? "" : HRPortal.Services.PersianDateService.Format(editing.PeriodStartDate))" />
+                </label>
+                <label class="oa-field">پایان دوره *
+                    <input type="text" name="periodEndJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۵/۱۲/۲۹" value="@(editing is null ? "" : HRPortal.Services.PersianDateService.Format(editing.PeriodEndDate))" />
+                </label>
+                <label class="oa-field">شروع فعال‌بودن ثبت پاسخ *
+                    <input type="text" name="responseStartJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۵/۰۱/۰۱" value="@(editing is null ? "" : HRPortal.Services.PersianDateService.Format(editing.ResponseStartDate))" />
+                </label>
+                <label class="oa-field">پایان فعال‌بودن ثبت پاسخ *
+                    <input type="text" name="responseEndJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۵/۰۲/۳۱" value="@(editing is null ? "" : HRPortal.Services.PersianDateService.Format(editing.ResponseEndDate))" />
+                </label>
+                <label class="oa-field">حجم نمونه (حداقل تعداد پاسخ) *
+                    <input type="number" name="sampleSize" min="1" max="1000000" required value="@(editing?.SampleSize ?? 100)" />
+                </label>
+                <label class="oa-field oa-check-field">وضعیت دوره
+                    <span><input type="checkbox" name="isEnabled" value="true" checked="@(editing?.IsEnabled ?? true)" /> فعال باشد</span>
+                </label>
+                <label class="oa-field oa-wide">توضیحات
+                    <textarea name="description" rows="3" maxlength="2000" placeholder="هدف دوره، جامعه هدف یا توضیحات تکمیلی...">@editing?.Description</textarea>
+                </label>
+            </div>
+            <div class="oa-admin-actions"><button type="submit" class="oa-btn primary">@(editing is null ? "ثبت دوره" : "ذخیره تغییرات")</button>@if (editing is not null) { <a class="oa-btn secondary" href="/OrganizationalAttitudeAdmin/Periods">انصراف از ویرایش</a> }</div>
+        </form>
+    </section>
+
+    <section class="oa-card">
+        <div class="oa-admin-heading"><div><h2>دوره‌های تعریف‌شده</h2><p>با تکمیل حد نصاب یا پایان مهلت، ثبت پاسخ به‌صورت خودکار متوقف می‌شود.</p></div><span class="oa-count-pill">@activeRows.Count دوره</span></div>
+        <div class="oa-table-wrap">
+            <table class="oa-admin-table">
+                <thead><tr><th>کد / عنوان</th><th>بازه دوره</th><th>مهلت پاسخ‌گویی</th><th>مشارکت</th><th>وضعیت</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var row in activeRows)
+                {
+                    var p = row.Period;
+                    <tr>
+                        <td><span class="oa-question-code">@p.Code</span><strong>@p.Title</strong><small>@p.Description</small></td>
+                        <td>@HRPortal.Services.PersianDateService.Format(p.PeriodStartDate)<br /><small>تا @HRPortal.Services.PersianDateService.Format(p.PeriodEndDate)</small></td>
+                        <td>@HRPortal.Services.PersianDateService.Format(p.ResponseStartDate)<br /><small>تا @HRPortal.Services.PersianDateService.Format(p.ResponseEndDate)</small></td>
+                        <td><strong>@row.ResponseCount</strong> از @p.SampleSize
+                            <div class="oa-mini-track"><span style="width:@Math.Min(100, row.ResponseCount * 100.0 / Math.Max(1, p.SampleSize)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+                        </td>
+                        <td><span class="oa-status @(row.State == "فعال" ? "active" : row.State == "تکمیل حجم نمونه" ? "complete" : "inactive")">@row.State</span></td>
+                        <td>
+                            <div class="oa-row-actions">
+                                <a class="oa-small-link" href="/OrganizationalAttitudeAdmin/Periods?editId=@p.Id">ویرایش</a>
+                                <a class="oa-small-link" href="/OrganizationalAttitudeAdmin/ExportPeriod?periodId=@p.Id">خروجی اکسل</a>
+                                <form method="post" action="/OrganizationalAttitudeAdmin/DeletePeriod" onsubmit="return confirm('دوره حذف یا در صورت وجود پاسخ، بایگانی می‌شود. ادامه می‌دهید؟');">
+                                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" /><button class="oa-small-link danger" type="submit">حذف / بایگانی</button>
+                                </form>
+                            </div>
+                            <details class="oa-extend">
+                                <summary>تمدید مهلت ثبت پاسخ</summary>
+                                <form method="post" action="/OrganizationalAttitudeAdmin/Extend" class="oa-extend-form">
+                                    @Html.AntiForgeryToken()<input type="hidden" name="id" value="@p.Id" />
+                                    <label class="oa-field">تاریخ جدید پایان<input type="text" name="newResponseEndJalali" data-jalali-date autocomplete="off" required placeholder="۱۴۰۵/۰۳/۳۱" /></label>
+                                    <label class="oa-field">علت تمدید<input name="reason" maxlength="500" required placeholder="علت تمدید مهلت..." /></label>
+                                    <button class="oa-btn secondary" type="submit">ثبت تمدید</button>
+                                </form>
+                            </details>
+                        </td>
+                    </tr>
+                }
+                @if (activeRows.Count == 0) { <tr><td colspan="6" class="oa-muted-cell">هنوز دوره‌ای تعریف نشده است.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (archivedRows.Count > 0)
+    {
+        <section class="oa-card">
+            <div class="oa-admin-heading"><div><h2>دوره‌های بایگانی‌شده</h2><p>سوابق پاسخ و خروجی اکسل دوره‌های بایگانی‌شده حفظ شده‌اند.</p></div></div>
+            <div class="oa-table-wrap"><table class="oa-admin-table"><thead><tr><th>عنوان دوره</th><th>بازه پاسخ‌گویی</th><th>تعداد پاسخ</th><th>سوابق</th></tr></thead><tbody>
+            @foreach (var row in archivedRows)
+            {
+                <tr><td><strong>@row.Period.Title</strong></td><td>@HRPortal.Services.PersianDateService.Format(row.Period.ResponseStartDate) تا @HRPortal.Services.PersianDateService.Format(row.Period.ResponseEndDate)</td><td>@row.ResponseCount</td><td><a class="oa-small-link" href="/OrganizationalAttitudeAdmin/ExportPeriod?periodId=@row.Period.Id">دریافت اکسل</a></td></tr>
+            }
+            </tbody></table></div>
+        </section>
+    }
+</div>
+<style>
+.oa-admin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px}.oa-admin-heading h2{margin:0 0 6px;color:#183a56;font-size:1.04rem}.oa-admin-heading p{margin:0;color:#8492a0;font-size:.8rem}.oa-admin-link,.oa-small-link{color:#2c6186;font-size:.8rem;font-weight:750;text-decoration:none}.oa-count-pill{padding:7px 12px;border-radius:20px;background:#edf3f7;color:#3e607b;font-size:.77rem;white-space:nowrap}.oa-admin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.oa-admin-grid input:not([type=checkbox]),.oa-admin-grid textarea,.oa-extend-form input{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit;font-weight:450}.oa-field textarea{resize:vertical}.oa-wide{grid-column:span 3}.oa-check-field span{display:flex;align-items:center;gap:8px;min-height:44px}.oa-admin-actions{display:flex;gap:10px;margin-top:18px}.oa-admin-table{width:100%;border-collapse:collapse;min-width:920px}.oa-admin-table th{padding:13px 12px;text-align:right;background:#f3f6f9;color:#52677b;font-size:.77rem}.oa-admin-table td{padding:13px 12px;border-top:1px solid #edf1f4;vertical-align:top;font-size:.82rem}.oa-admin-table td strong{display:block;color:#344e64}.oa-admin-table small{display:block;color:#8996a3;margin-top:4px;line-height:1.6}.oa-row-actions{display:flex;flex-wrap:wrap;gap:9px}.oa-row-actions form{margin:0}.oa-small-link{padding:0;border:0;background:none;cursor:pointer}.oa-small-link.danger{color:#a34850}.oa-status{display:inline-block;padding:5px 9px;border-radius:20px;font-size:.72rem;font-weight:800;white-space:nowrap}.oa-status.active{background:#e8f2f8;color:#255b80}.oa-status.complete{background:#eaf3ed;color:#3a7053}.oa-status.inactive{background:#f1f3f5;color:#687786}.oa-mini-track{height:5px;width:100px;margin-top:7px;background:#e8edf1;border-radius:10px;overflow:hidden}.oa-mini-track span{display:block;height:100%;background:#4b7f9f}.oa-muted-cell{text-align:center;color:#8794a2;padding:30px!important}.oa-extend{margin-top:10px}.oa-extend summary{font-size:.77rem;color:#596f82;cursor:pointer}.oa-extend-form{display:grid;gap:9px;min-width:210px;margin-top:9px;padding:12px;border:1px solid #e3eaf0;border-radius:10px;background:#f9fbfc}.oa-extend-form .oa-field{font-size:.75rem}
+@media(max-width:850px){.oa-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.oa-wide{grid-column:span 2}}@media(max-width:600px){.oa-admin-grid{grid-template-columns:1fr}.oa-wide{grid-column:auto}.oa-admin-heading{flex-direction:column}.oa-admin-actions{flex-wrap:wrap}}
+</style>

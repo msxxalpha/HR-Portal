@@ -1,0 +1,467 @@
+using ClosedXML.Excel;
+using HRPortal.Data;
+using HRPortal.Models;
+using HRPortal.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace HRPortal.Controllers;
+
+[Authorize(Policy = "OrganizationalAttitude.Manage")]
+public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Controller
+{
+    [HttpGet]
+    public async Task<IActionResult> Periods(int? editId)
+    {
+        var periods = await db.OrganizationalAttitudePeriods.AsNoTracking()
+            .OrderByDescending(x => x.PeriodStartDate).ThenByDescending(x => x.Id).ToListAsync();
+        var ids = periods.Select(x => x.Id).ToArray();
+        var counts = await db.OrganizationalAttitudeResponses.AsNoTracking()
+            .Where(x => ids.Contains(x.PeriodId))
+            .GroupBy(x => x.PeriodId)
+            .Select(x => new { PeriodId = x.Key, Count = x.Count() })
+            .ToDictionaryAsync(x => x.PeriodId, x => x.Count);
+
+        var vm = new OrganizationalAttitudePeriodsVm
+        {
+            Rows = periods.Select(x => new OrganizationalAttitudePeriodRowVm
+            {
+                Period = x,
+                ResponseCount = counts.GetValueOrDefault(x.Id),
+                State = State(x, counts.GetValueOrDefault(x.Id), MonthlyPerformanceService.NowIran().Date)
+            }).ToList(),
+            Editing = editId.HasValue
+                ? periods.FirstOrDefault(x => x.Id == editId.Value && !x.IsDeleted)
+                : null
+        };
+        return View(vm);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePeriod(
+        int id, string? code, string title,
+        string periodStartJalali, string periodEndJalali,
+        string responseStartJalali, string responseEndJalali,
+        int sampleSize, bool isEnabled, string? description)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(title))
+                throw new InvalidOperationException("عنوان دوره الزامی است.");
+            if (!TryDate(periodStartJalali, out var periodStart) ||
+                !TryDate(periodEndJalali, out var periodEnd) ||
+                !TryDate(responseStartJalali, out var responseStart) ||
+                !TryDate(responseEndJalali, out var responseEnd))
+                throw new InvalidOperationException("همه تاریخ‌ها را با تقویم شمسی و به‌صورت معتبر وارد کنید.");
+            if (periodStart > periodEnd)
+                throw new InvalidOperationException("تاریخ شروع دوره نمی‌تواند بعد از تاریخ پایان آن باشد.");
+            if (responseStart > responseEnd)
+                throw new InvalidOperationException("تاریخ شروع ثبت پاسخ نمی‌تواند بعد از تاریخ پایان آن باشد.");
+            if (sampleSize < 1 || sampleSize > 1000000)
+                throw new InvalidOperationException("حجم نمونه باید عددی بزرگ‌تر از صفر باشد.");
+            if (title.Trim().Length > 200 || (description?.Length ?? 0) > 2000)
+                throw new InvalidOperationException("طول عنوان یا توضیحات بیش از حد مجاز است.");
+
+            OrganizationalAttitudePeriod period;
+            if (id == 0)
+            {
+                period = new OrganizationalAttitudePeriod
+                {
+                    Code = string.IsNullOrWhiteSpace(code)
+                        ? "OAS-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")
+                        : code.Trim(),
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+                db.OrganizationalAttitudePeriods.Add(period);
+            }
+            else
+            {
+                period = await db.OrganizationalAttitudePeriods
+                    .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted)
+                    ?? throw new InvalidOperationException("دوره موردنظر یافت نشد.");
+                if (!string.IsNullOrWhiteSpace(code)) period.Code = code.Trim();
+            }
+
+            period.Title = title.Trim();
+            period.PeriodStartDate = periodStart;
+            period.PeriodEndDate = periodEnd;
+            period.ResponseStartDate = responseStart;
+            period.ResponseEndDate = responseEnd;
+            period.SampleSize = sampleSize;
+            period.Description = description?.Trim();
+            var responseCount = id == 0 ? 0 : await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == id);
+            period.IsEnabled = isEnabled && responseCount < sampleSize;
+            if (period.IsEnabled)
+            {
+                period.ClosedReason = null;
+                period.ClosedAtUtc = null;
+            }
+            else if (responseCount >= sampleSize)
+            {
+                period.ClosedReason = "تکمیل حجم نمونه";
+                period.ClosedAtUtc ??= DateTime.UtcNow;
+            }
+            else
+            {
+                period.ClosedReason = "غیرفعال توسط مدیر";
+                period.ClosedAtUtc = DateTime.UtcNow;
+            }
+            period.UpdatedAtUtc = DateTime.UtcNow;
+
+            await db.SaveChangesAsync();
+            TempData["Success"] = id == 0 ? "دوره نگرش‌سنجی ایجاد شد." : "اطلاعات دوره با موفقیت به‌روزرسانی شد.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            TempData["Error"] = ex is DbUpdateException
+                ? "ذخیره دوره انجام نشد؛ کد دوره باید یکتا باشد."
+                : ex.Message;
+        }
+        return RedirectToAction(nameof(Periods));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePeriod(int id)
+    {
+        var period = await db.OrganizationalAttitudePeriods
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (period is null) return NotFound();
+
+        var hasResponses = await db.OrganizationalAttitudeResponses.AnyAsync(x => x.PeriodId == id);
+        if (hasResponses)
+        {
+            period.IsDeleted = true;
+            period.IsEnabled = false;
+            period.ClosedReason = "بایگانی توسط مدیر";
+            period.ClosedAtUtc = DateTime.UtcNow;
+        }
+        else
+        {
+            db.OrganizationalAttitudePeriods.Remove(period);
+        }
+        await db.SaveChangesAsync();
+        TempData["Success"] = hasResponses
+            ? "دوره دارای پاسخ، بدون حذف سوابق به بایگانی منتقل شد."
+            : "دوره حذف شد.";
+        return RedirectToAction(nameof(Periods));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Extend(int id, string newResponseEndJalali, string reason)
+    {
+        try
+        {
+            var period = await db.OrganizationalAttitudePeriods
+                .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted)
+                ?? throw new InvalidOperationException("دوره موردنظر یافت نشد.");
+            if (!TryDate(newResponseEndJalali, out var newEnd))
+                throw new InvalidOperationException("تاریخ جدید پایان ثبت پاسخ معتبر نیست.");
+            if (newEnd <= period.ResponseEndDate.Date)
+                throw new InvalidOperationException("تاریخ جدید باید بعد از مهلت فعلی باشد.");
+            if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+                throw new InvalidOperationException("علت تمدید را حداکثر در ۵۰۰ نویسه وارد کنید.");
+
+            var count = await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == id);
+            if (count >= period.SampleSize)
+                throw new InvalidOperationException("حجم نمونه تکمیل شده است؛ برای فعال‌سازی مجدد، ابتدا حجم نمونه دوره را افزایش دهید.");
+
+            db.OrganizationalAttitudePeriodExtensions.Add(new OrganizationalAttitudePeriodExtension
+            {
+                PeriodId = id,
+                PreviousResponseEndDate = period.ResponseEndDate.Date,
+                NewResponseEndDate = newEnd,
+                Reason = reason.Trim(),
+                ExtendedByEmployeeId = TryGetEmployeeId(out var actorId) ? actorId : null,
+                CreatedAtUtc = DateTime.UtcNow
+            });
+            period.ResponseEndDate = newEnd;
+            period.IsEnabled = true;
+            period.ClosedReason = null;
+            period.ClosedAtUtc = null;
+            period.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            TempData["Success"] = "مهلت ثبت پاسخ تمدید و سابقه تمدید ثبت شد.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            TempData["Error"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Periods));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Questions(int? editId)
+    {
+        var vm = new OrganizationalAttitudeQuestionsVm
+        {
+            Types = OrganizationalAttitudeQuestionTypes.All.ToList(),
+            Questions = await db.OrganizationalAttitudeQuestions.AsNoTracking()
+                .OrderBy(x => x.Type).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
+                .ToListAsync(),
+            Editing = editId.HasValue
+                ? await db.OrganizationalAttitudeQuestions.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.Id == editId.Value)
+                : null
+        };
+        return View(vm);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveQuestion(
+        int id, string title, string type, bool isActive, int sortOrder, string? description)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > 1000)
+                throw new InvalidOperationException("عنوان پرسش الزامی و حداکثر ۱۰۰۰ نویسه است.");
+            if (!OrganizationalAttitudeQuestionTypes.All.Contains(type))
+                throw new InvalidOperationException("نوع پرسش انتخاب‌شده معتبر نیست.");
+            if (sortOrder < 0 || sortOrder > 100000)
+                throw new InvalidOperationException("ترتیب نمایش معتبر نیست.");
+            if ((description?.Length ?? 0) > 1000)
+                throw new InvalidOperationException("توضیحات نمی‌تواند بیشتر از ۱۰۰۰ نویسه باشد.");
+
+            OrganizationalAttitudeQuestion question;
+            if (id == 0)
+            {
+                var codes = await db.OrganizationalAttitudeQuestions.AsNoTracking()
+                    .Select(x => x.Code).ToListAsync();
+                var max = codes.Select(CodeNumber).DefaultIfEmpty(0).Max();
+                question = new OrganizationalAttitudeQuestion
+                {
+                    Code = $"q{max + 1}",
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+                db.OrganizationalAttitudeQuestions.Add(question);
+            }
+            else
+            {
+                question = await db.OrganizationalAttitudeQuestions.FindAsync(id)
+                    ?? throw new InvalidOperationException("پرسش موردنظر یافت نشد.");
+            }
+
+            question.Title = title.Trim();
+            question.Type = type;
+            question.IsActive = isActive;
+            question.SortOrder = sortOrder;
+            question.Description = description?.Trim();
+            question.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            TempData["Success"] = id == 0
+                ? $"پرسش جدید با کد خودکار {question.Code} ثبت شد."
+                : "پرسش با موفقیت ویرایش شد.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        {
+            TempData["Error"] = ex is DbUpdateException ? "ذخیره پرسش انجام نشد؛ کد پرسش تکراری است." : ex.Message;
+        }
+        return RedirectToAction(nameof(Questions));
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteQuestion(int id)
+    {
+        var question = await db.OrganizationalAttitudeQuestions.FindAsync(id);
+        if (question is null) return NotFound();
+
+        if (await db.OrganizationalAttitudeAnswers.AnyAsync(x => x.QuestionId == id))
+        {
+            question.IsActive = false;
+            question.UpdatedAtUtc = DateTime.UtcNow;
+            TempData["Success"] = "این پرسش دارای سابقه پاسخ است؛ برای حفظ سوابق، غیرفعال شد.";
+        }
+        else
+        {
+            db.OrganizationalAttitudeQuestions.Remove(question);
+            TempData["Success"] = "پرسش حذف شد.";
+        }
+        await db.SaveChangesAsync();
+        return RedirectToAction(nameof(Questions));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ExportPeriod(int periodId)
+    {
+        var period = await db.OrganizationalAttitudePeriods.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == periodId);
+        if (period is null) return NotFound();
+
+        var responses = await db.OrganizationalAttitudeResponses.AsNoTracking()
+            .Where(x => x.PeriodId == periodId)
+            .Include(x => x.Answers)
+            .OrderBy(x => x.FullNameSnapshot)
+            .ToListAsync();
+        var bank = await db.OrganizationalAttitudeQuestions.AsNoTracking()
+            .OrderBy(x => x.Type).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
+            .ToListAsync();
+
+        var questionVersions = new List<ExportQuestion>();
+        foreach (var answer in responses.SelectMany(x => x.Answers))
+        {
+            var key = new ExportQuestion(answer.QuestionId, answer.QuestionCodeSnapshot,
+                answer.QuestionTitleSnapshot, answer.QuestionTypeSnapshot, answer.SortOrderSnapshot);
+            if (!questionVersions.Contains(key)) questionVersions.Add(key);
+        }
+        foreach (var q in bank)
+        {
+            if (!questionVersions.Any(x => x.QuestionId == q.Id))
+                questionVersions.Add(new ExportQuestion(q.Id, q.Code, q.Title, q.Type, q.SortOrder));
+        }
+
+        var typeOrder = OrganizationalAttitudeQuestionTypes.All
+            .Select((value, index) => new { value, index })
+            .ToDictionary(x => x.value, x => x.index);
+        var grouped = questionVersions
+            .OrderBy(x => typeOrder.GetValueOrDefault(x.Type, 999))
+            .ThenBy(x => x.Type)
+            .ThenBy(x => x.SortOrder)
+            .ThenBy(x => x.QuestionId)
+            .ToList();
+
+        using var workbook = new XLWorkbook();
+        var ws = workbook.Worksheets.Add("نتایج نگرش‌سنجی");
+        ws.RightToLeft = true;
+        var demographics = new[]
+        {
+            "سن", "جنسیت", "تحصیلات", "سابقه کار (سال)",
+            "واحد سازمانی", "شماره پرسنلی", "نام و نام خانوادگی"
+        };
+        for (var c = 0; c < demographics.Length; c++)
+        {
+            ws.Range(1, c + 1, 2, c + 1).Merge();
+            ws.Cell(1, c + 1).Value = demographics[c];
+        }
+
+        var column = demographics.Length + 1;
+        var columnsByType = grouped.GroupBy(x => x.Type).ToList();
+        foreach (var group in columnsByType)
+        {
+            var questionStart = column;
+            foreach (var q in group)
+            {
+                ws.Cell(2, column).Value = q.Title;
+                ws.Cell(2, column).Style.Alignment.WrapText = true;
+                column++;
+            }
+            var subtotalColumn = column++;
+            ws.Cell(2, subtotalColumn).Value = "مجموع امتیاز";
+            if (subtotalColumn >= questionStart)
+            {
+                ws.Range(1, questionStart, 1, subtotalColumn).Merge();
+                ws.Cell(1, questionStart).Value = group.Key;
+            }
+        }
+        var totalColumn = column;
+        ws.Range(1, totalColumn, 2, totalColumn).Merge();
+        ws.Cell(1, totalColumn).Value = "مجموع امتیازها";
+
+        for (var r = 0; r < responses.Count; r++)
+        {
+            var response = responses[r];
+            var row = r + 3;
+            ws.Cell(row, 1).Value = response.AgeAtPeriodStart;
+            ws.Cell(row, 2).Value = response.GenderSnapshot;
+            ws.Cell(row, 3).Value = response.EducationLevelSnapshot;
+            ws.Cell(row, 4).Value = response.ServiceYearsAtPeriodStart;
+            ws.Cell(row, 5).Value = response.OrganizationUnitSnapshot;
+            ws.Cell(row, 6).Value = response.PersonnelNumberSnapshot;
+            ws.Cell(row, 7).Value = response.FullNameSnapshot;
+
+            var answerByKey = response.Answers.ToDictionary(
+                x => new ExportQuestion(x.QuestionId, x.QuestionCodeSnapshot,
+                    x.QuestionTitleSnapshot, x.QuestionTypeSnapshot, x.SortOrderSnapshot),
+                x => x.Score);
+            column = demographics.Length + 1;
+            foreach (var group in columnsByType)
+            {
+                var typeTotal = 0;
+                foreach (var q in group)
+                {
+                    if (answerByKey.TryGetValue(q, out var score))
+                    {
+                        ws.Cell(row, column).Value = score;
+                        typeTotal += score;
+                    }
+                    column++;
+                }
+                ws.Cell(row, column).Value = typeTotal;
+                column++;
+            }
+            ws.Cell(row, totalColumn).Value = response.TotalScore;
+        }
+
+        ws.Range(1, 1, 2, totalColumn).Style.Font.Bold = true;
+        ws.Range(1, 1, 2, totalColumn).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        ws.Range(1, 1, 2, totalColumn).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        ws.Range(1, 1, 2, totalColumn).Style.Fill.BackgroundColor = XLColor.FromHtml("#183650");
+        ws.Range(1, 1, 2, totalColumn).Style.Font.FontColor = XLColor.White;
+        ws.Row(1).Height = 28;
+        ws.Row(2).Height = 105;
+        ws.SheetView.FreezeRows(2);
+        ws.SheetView.FreezeColumns(7);
+        ws.Columns(1, totalColumn).AdjustToContents();
+        ws.Column(1).Width = Math.Min(14, Math.Max(10, ws.Column(1).Width));
+        ws.Column(3).Width = Math.Min(22, Math.Max(14, ws.Column(3).Width));
+        for (var c = 8; c <= totalColumn; c++)
+            ws.Column(c).Width = Math.Min(42, Math.Max(12, ws.Column(c).Width));
+
+        var summary = workbook.Worksheets.Add("شناسنامه دوره");
+        summary.RightToLeft = true;
+        summary.Cell(1, 1).Value = "عنوان دوره";
+        summary.Cell(1, 2).Value = period.Title;
+        summary.Cell(2, 1).Value = "بازه دوره";
+        summary.Cell(2, 2).Value = $"{PersianDateService.Format(period.PeriodStartDate)} تا {PersianDateService.Format(period.PeriodEndDate)}";
+        summary.Cell(3, 1).Value = "مهلت ثبت پاسخ";
+        summary.Cell(3, 2).Value = $"{PersianDateService.Format(period.ResponseStartDate)} تا {PersianDateService.Format(period.ResponseEndDate)}";
+        summary.Cell(4, 1).Value = "حجم نمونه";
+        summary.Cell(4, 2).Value = period.SampleSize;
+        summary.Cell(5, 1).Value = "تعداد پاسخ‌های ثبت‌شده";
+        summary.Cell(5, 2).Value = responses.Count;
+        summary.Cell(6, 1).Value = "تعداد پرسش‌های فعال در بانک";
+        summary.Cell(6, 2).Value = bank.Count(x => x.IsActive);
+        summary.Column(1).Width = 28;
+        summary.Column(2).Width = 55;
+        summary.Range(1, 1, 6, 1).Style.Font.Bold = true;
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var fileName = $"organizational-attitude-{period.Code}.xlsx";
+        return File(stream.ToArray(),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    private static bool TryDate(string? value, out DateTime date)
+    {
+        if (PersianDateService.TryParse(value, out date))
+        {
+            date = date.Date;
+            return true;
+        }
+        return false;
+    }
+
+    private static int CodeNumber(string code)
+    {
+        if (code.Length > 1 && (code[0] == 'q' || code[0] == 'Q') &&
+            int.TryParse(code.AsSpan(1), out var number))
+            return number;
+        return 0;
+    }
+
+    private bool TryGetEmployeeId(out int employeeId) =>
+        int.TryParse(User.FindFirst("EmployeeId")?.Value, out employeeId) && employeeId > 0;
+
+    private static string State(OrganizationalAttitudePeriod period, int responseCount, DateTime today)
+    {
+        if (period.IsDeleted) return "بایگانی";
+        if (responseCount >= period.SampleSize) return "تکمیل حجم نمونه";
+        if (!period.IsEnabled) return "غیرفعال توسط مدیر";
+        if (today < period.ResponseStartDate.Date) return "در انتظار شروع";
+        if (today > period.ResponseEndDate.Date) return "پایان مهلت";
+        return "فعال";
+    }
+
+    private sealed record ExportQuestion(
+        int QuestionId, string Code, string Title, string Type, int SortOrder);
+}

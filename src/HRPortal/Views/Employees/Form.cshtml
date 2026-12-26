@@ -56,6 +56,15 @@
                     <button type="button" class="btn btn-outline jalali-date-open" data-jalali-trigger aria-label="انتخاب تاریخ تولد">تقویم</button>
                 </div>
             </label>
+            <label>تحصیلات
+                <select name="EducationLevel">
+                    <option value="">انتخاب نشده</option>
+                    @foreach (var value in new[] { "زیر دیپلم", "دیپلم", "کاردانی", "کارشناسی", "کارشناسی ارشد", "دکتری", "سایر" })
+                    {
+                        <option value="@value" selected="@(Model.Employee.EducationLevel == value)">@value</option>
+                    }
+                </select>
+            </label>
             <label>شماره شناسنامه<input name="BirthCertificateNumber" value="@Model.Employee.BirthCertificateNumber" maxlength="30" autocomplete="off" /></label>
             <label>محل صدور<input name="BirthCertificateIssuePlace" value="@Model.Employee.BirthCertificateIssuePlace" maxlength="150" /></label>
             <label>وضعیت تأهل

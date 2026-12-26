@@ -89,6 +89,11 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<QualityAuditHistory> QualityAuditHistories => Set<QualityAuditHistory>();
     public DbSet<QualityAuditReviewReason> QualityAuditReviewReasons => Set<QualityAuditReviewReason>();
     public DbSet<QualityAuditReviewRound> QualityAuditReviewRounds => Set<QualityAuditReviewRound>();
+    public DbSet<OrganizationalAttitudePeriod> OrganizationalAttitudePeriods => Set<OrganizationalAttitudePeriod>();
+    public DbSet<OrganizationalAttitudeQuestion> OrganizationalAttitudeQuestions => Set<OrganizationalAttitudeQuestion>();
+    public DbSet<OrganizationalAttitudeResponse> OrganizationalAttitudeResponses => Set<OrganizationalAttitudeResponse>();
+    public DbSet<OrganizationalAttitudeAnswer> OrganizationalAttitudeAnswers => Set<OrganizationalAttitudeAnswer>();
+    public DbSet<OrganizationalAttitudePeriodExtension> OrganizationalAttitudePeriodExtensions => Set<OrganizationalAttitudePeriodExtension>();
 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -260,6 +265,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.ContractEndDate).HasColumnType("date");
             e.Property(x => x.HireDate).HasColumnType("date");
             e.Property(x => x.BirthDate).HasColumnType("date");
+            e.Property(x => x.EducationLevel).HasMaxLength(100);
             e.Property(x => x.BirthCertificateNumber).HasMaxLength(30);
             e.Property(x => x.BirthCertificateIssuePlace).HasMaxLength(150);
             e.Property(x => x.Address).HasMaxLength(1000);
@@ -961,5 +967,75 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.HasOne(x => x.ReviewedByEmployee).WithMany().HasForeignKey(x => x.ReviewedByEmployeeId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Reason).WithMany(x => x.ReviewRounds).HasForeignKey(x => x.ReasonId).OnDelete(DeleteBehavior.Restrict);
         });
+        modelBuilder.Entity<OrganizationalAttitudePeriod>(e =>
+        {
+            e.ToTable("OrganizationalAttitudePeriods");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.PeriodStartDate).HasColumnType("date");
+            e.Property(x => x.PeriodEndDate).HasColumnType("date");
+            e.Property(x => x.ResponseStartDate).HasColumnType("date");
+            e.Property(x => x.ResponseEndDate).HasColumnType("date");
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.ClosedReason).HasMaxLength(80);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.IsDeleted, x.IsEnabled, x.ResponseStartDate, x.ResponseEndDate });
+        });
+        modelBuilder.Entity<OrganizationalAttitudeQuestion>(e =>
+        {
+            e.ToTable("OrganizationalAttitudeQuestions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(50).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.Type).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.HasIndex(x => x.Code).IsUnique();
+            e.HasIndex(x => new { x.Type, x.IsActive, x.SortOrder });
+        });
+        modelBuilder.Entity<OrganizationalAttitudeResponse>(e =>
+        {
+            e.ToTable("OrganizationalAttitudeResponses");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PersonnelNumberSnapshot).HasMaxLength(50).IsRequired();
+            e.Property(x => x.FullNameSnapshot).HasMaxLength(250).IsRequired();
+            e.Property(x => x.GenderSnapshot).HasMaxLength(20).IsRequired();
+            e.Property(x => x.EducationLevelSnapshot).HasMaxLength(100);
+            e.Property(x => x.ServiceYearsAtPeriodStart).HasPrecision(9, 2);
+            e.Property(x => x.OrganizationUnitSnapshot).HasMaxLength(500).IsRequired();
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.HasIndex(x => new { x.PeriodId, x.EmployeeId }).IsUnique();
+            e.HasIndex(x => new { x.PeriodId, x.SubmittedAtUtc });
+            e.HasOne(x => x.Period).WithMany(x => x.Responses)
+                .HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<OrganizationalAttitudeAnswer>(e =>
+        {
+            e.ToTable("OrganizationalAttitudeAnswers");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.QuestionCodeSnapshot).HasMaxLength(50).IsRequired();
+            e.Property(x => x.QuestionTitleSnapshot).HasMaxLength(1000).IsRequired();
+            e.Property(x => x.QuestionTypeSnapshot).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => new { x.ResponseId, x.QuestionId }).IsUnique();
+            e.HasIndex(x => new { x.QuestionId, x.ResponseId });
+            e.HasOne(x => x.Response).WithMany(x => x.Answers)
+                .HasForeignKey(x => x.ResponseId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<OrganizationalAttitudeQuestion>().WithMany()
+                .HasForeignKey(x => x.QuestionId).OnDelete(DeleteBehavior.Restrict);
+        });
+        modelBuilder.Entity<OrganizationalAttitudePeriodExtension>(e =>
+        {
+            e.ToTable("OrganizationalAttitudePeriodExtensions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PreviousResponseEndDate).HasColumnType("date");
+            e.Property(x => x.NewResponseEndDate).HasColumnType("date");
+            e.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+            e.HasIndex(x => new { x.PeriodId, x.CreatedAtUtc });
+            e.HasOne(x => x.Period).WithMany(x => x.Extensions)
+                .HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+        });
+
     }
 }

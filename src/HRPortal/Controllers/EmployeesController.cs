@@ -482,6 +482,7 @@ public class EmployeesController(HRPortalDbContext db, EmployeeExcelService exce
         employee.Mobile = employee.Mobile?.Trim() ?? "";
         employee.Gender = employee.Gender?.Trim() ?? "";
         employee.FatherName = employee.FatherName?.Trim();
+        employee.EducationLevel = employee.EducationLevel?.Trim();
         employee.PositionTitle = employee.PositionTitle?.Trim();
         employee.EmploymentType = employee.EmploymentType?.Trim();
         employee.Email = employee.Email?.Trim();

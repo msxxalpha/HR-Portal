@@ -22,6 +22,7 @@ public class Employee
     // compatibility with employees already stored before these fields existed.
     public DateTime? HireDate { get; set; }
     public DateTime? BirthDate { get; set; }
+    [MaxLength(100)] public string? EducationLevel { get; set; }
     [MaxLength(30)] public string? BirthCertificateNumber { get; set; }
     [MaxLength(150)] public string? BirthCertificateIssuePlace { get; set; }
     [MaxLength(1000)] public string? Address { get; set; }

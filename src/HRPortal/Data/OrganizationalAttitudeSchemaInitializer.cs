@@ -1,0 +1,145 @@
+using Microsoft.EntityFrameworkCore;
+
+namespace HRPortal.Data;
+
+public static class OrganizationalAttitudeSchemaInitializer
+{
+    public static async Task InitializeAsync(HRPortalDbContext db)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync(@"
+DECLARE @lockResult int;
+EXEC @lockResult = sys.sp_getapplock
+    @Resource = N'HRPortal.OrganizationalAttitude.SchemaUpgrade',
+    @LockMode = N'Exclusive',
+    @LockOwner = N'Transaction',
+    @LockTimeout = 30000;
+IF @lockResult < 0
+    THROW 51120, N'Unable to acquire the organizational attitude schema upgrade lock.', 1;");
+
+        var steps = new[]
+        {
+            @"IF COL_LENGTH(N'dbo.Employees', N'EducationLevel') IS NULL
+    ALTER TABLE dbo.Employees ADD EducationLevel nvarchar(100) NULL;",
+            @"IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriods',N'U') IS NULL
+CREATE TABLE dbo.OrganizationalAttitudePeriods(
+    Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudePeriods PRIMARY KEY,
+    Code nvarchar(100) NOT NULL,
+    Title nvarchar(200) NOT NULL,
+    PeriodStartDate date NOT NULL,
+    PeriodEndDate date NOT NULL,
+    ResponseStartDate date NOT NULL,
+    ResponseEndDate date NOT NULL,
+    SampleSize int NOT NULL,
+    Description nvarchar(2000) NULL,
+    IsEnabled bit NOT NULL CONSTRAINT DF_OA_Periods_IsEnabled DEFAULT(1),
+    IsDeleted bit NOT NULL CONSTRAINT DF_OA_Periods_IsDeleted DEFAULT(0),
+    ClosedReason nvarchar(80) NULL,
+    ClosedAtUtc datetime2 NULL,
+    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Periods_Created DEFAULT(SYSUTCDATETIME()),
+    UpdatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Periods_Updated DEFAULT(SYSUTCDATETIME()),
+    CONSTRAINT UQ_OA_Periods_Code UNIQUE(Code),
+    CONSTRAINT CK_OA_Periods_PeriodDates CHECK(PeriodStartDate <= PeriodEndDate),
+    CONSTRAINT CK_OA_Periods_ResponseDates CHECK(ResponseStartDate <= ResponseEndDate),
+    CONSTRAINT CK_OA_Periods_SampleSize CHECK(SampleSize > 0)
+);",
+            @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeQuestions',N'U') IS NULL
+CREATE TABLE dbo.OrganizationalAttitudeQuestions(
+    Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudeQuestions PRIMARY KEY,
+    Code nvarchar(50) NOT NULL,
+    Title nvarchar(1000) NOT NULL,
+    [Type] nvarchar(200) NOT NULL,
+    IsActive bit NOT NULL CONSTRAINT DF_OA_Questions_IsActive DEFAULT(1),
+    Description nvarchar(1000) NULL,
+    SortOrder int NOT NULL CONSTRAINT DF_OA_Questions_SortOrder DEFAULT(0),
+    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Questions_Created DEFAULT(SYSUTCDATETIME()),
+    UpdatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Questions_Updated DEFAULT(SYSUTCDATETIME()),
+    CONSTRAINT UQ_OA_Questions_Code UNIQUE(Code)
+);",
+            @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeResponses',N'U') IS NULL
+CREATE TABLE dbo.OrganizationalAttitudeResponses(
+    Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudeResponses PRIMARY KEY,
+    PeriodId int NOT NULL,
+    EmployeeId int NOT NULL,
+    PersonnelNumberSnapshot nvarchar(50) NOT NULL,
+    FullNameSnapshot nvarchar(250) NOT NULL,
+    GenderSnapshot nvarchar(20) NOT NULL,
+    EducationLevelSnapshot nvarchar(100) NULL,
+    AgeAtPeriodStart int NULL,
+    ServiceYearsAtPeriodStart decimal(9,2) NULL,
+    OrganizationUnitSnapshot nvarchar(500) NOT NULL,
+    TotalScore int NOT NULL,
+    SubmittedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Responses_Submitted DEFAULT(SYSUTCDATETIME()),
+    RowVersion rowversion NOT NULL,
+    CONSTRAINT UQ_OA_Responses_PeriodEmployee UNIQUE(PeriodId,EmployeeId),
+    CONSTRAINT FK_OA_Responses_Period FOREIGN KEY(PeriodId) REFERENCES dbo.OrganizationalAttitudePeriods(Id),
+    CONSTRAINT FK_OA_Responses_Employee FOREIGN KEY(EmployeeId) REFERENCES dbo.Employees(Id),
+    CONSTRAINT CK_OA_Responses_TotalScore CHECK(TotalScore >= 0)
+);",
+            @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
+CREATE TABLE dbo.OrganizationalAttitudeAnswers(
+    Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudeAnswers PRIMARY KEY,
+    ResponseId int NOT NULL,
+    QuestionId int NOT NULL,
+    QuestionCodeSnapshot nvarchar(50) NOT NULL,
+    QuestionTitleSnapshot nvarchar(1000) NOT NULL,
+    QuestionTypeSnapshot nvarchar(200) NOT NULL,
+    SortOrderSnapshot int NOT NULL,
+    Score int NOT NULL,
+    CONSTRAINT UQ_OA_Answers_ResponseQuestion UNIQUE(ResponseId,QuestionId),
+    CONSTRAINT FK_OA_Answers_Response FOREIGN KEY(ResponseId) REFERENCES dbo.OrganizationalAttitudeResponses(Id) ON DELETE CASCADE,
+    CONSTRAINT FK_OA_Answers_Question FOREIGN KEY(QuestionId) REFERENCES dbo.OrganizationalAttitudeQuestions(Id),
+    CONSTRAINT CK_OA_Answers_Score CHECK(Score BETWEEN 1 AND 5)
+);",
+            @"IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriodExtensions',N'U') IS NULL
+CREATE TABLE dbo.OrganizationalAttitudePeriodExtensions(
+    Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudePeriodExtensions PRIMARY KEY,
+    PeriodId int NOT NULL,
+    PreviousResponseEndDate date NOT NULL,
+    NewResponseEndDate date NOT NULL,
+    Reason nvarchar(500) NOT NULL,
+    ExtendedByEmployeeId int NULL,
+    CreatedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Extensions_Created DEFAULT(SYSUTCDATETIME()),
+    CONSTRAINT FK_OA_Extensions_Period FOREIGN KEY(PeriodId) REFERENCES dbo.OrganizationalAttitudePeriods(Id),
+    CONSTRAINT CK_OA_Extensions_Dates CHECK(NewResponseEndDate > PreviousResponseEndDate)
+);",
+            @"IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_Submitted')
+    CREATE INDEX IX_OA_Responses_Period_Submitted ON dbo.OrganizationalAttitudeResponses(PeriodId,SubmittedAtUtc);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers') AND name=N'IX_OA_Answers_Question')
+    CREATE INDEX IX_OA_Answers_Question ON dbo.OrganizationalAttitudeAnswers(QuestionId,ResponseId);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeQuestions') AND name=N'IX_OA_Questions_Type_Order')
+    CREATE INDEX IX_OA_Questions_Type_Order ON dbo.OrganizationalAttitudeQuestions([Type],IsActive,SortOrder);"
+        };
+
+        for (var index = 0; index < steps.Length; index++)
+        {
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(steps[index]);
+            }
+            catch (Microsoft.Data.SqlClient.SqlException error)
+            {
+                throw new InvalidOperationException(
+                    $"Organizational attitude schema upgrade failed at step {index + 1}/{steps.Length}. " +
+                    "The upgrade transaction was rolled back. SQL Server: " + error.Message, error);
+            }
+        }
+
+        await db.Database.ExecuteSqlRawAsync(@"
+IF COL_LENGTH(N'dbo.Employees', N'EducationLevel') IS NULL
+    THROW 51121, N'Employees.EducationLevel is missing after the schema upgrade.', 1;
+IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriods',N'U') IS NULL
+    THROW 51122, N'OrganizationalAttitudePeriods table is missing.', 1;
+IF OBJECT_ID(N'dbo.OrganizationalAttitudeQuestions',N'U') IS NULL
+    THROW 51123, N'OrganizationalAttitudeQuestions table is missing.', 1;
+IF OBJECT_ID(N'dbo.OrganizationalAttitudeResponses',N'U') IS NULL
+    THROW 51124, N'OrganizationalAttitudeResponses table is missing.', 1;
+IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
+    THROW 51125, N'OrganizationalAttitudeAnswers table is missing.', 1;
+IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriodExtensions',N'U') IS NULL
+    THROW 51126, N'OrganizationalAttitudePeriodExtensions table is missing.', 1;");
+
+        await OrganizationalAttitudeSeedData.SeedAsync(db);
+        await transaction.CommitAsync();
+    }
+}

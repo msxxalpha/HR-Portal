@@ -112,8 +112,8 @@
                 </details>
             }
             @if (isAdmin || Can("ContractRenewal.Manage") || Can("ContractRenewal.View") || Can("ContractRenewal.List") || Can("ContractRenewal.Reports") || Can("ContractRenewal.Create") || Can("ContractRenewal.Settings") || Can("ContractRenewal.Evaluation.Manage") || Can("ContractRenewal.Workflow") || Can("MonthlyPerformance.View") ||
-                Can("MonthlyPerformance.Evaluate") || Can("MonthlyPerformance.Manage") || Can("MonthlyPerformance.Reports") || Can("Suggestions.Submit") || Can("Suggestions.ViewAll") || Can("Suggestions.Manage") || Can("Suggestions.Reports") || Can("EngineeringDocuments.View") || Can("EngineeringDocuments.Manage") || Can("ProductWarranty.Manage") || Can("ProductWarranty.Register") || Can("ProductWarranty.Inquiry") || Can("ProductWarranty.Reports")) {
-                <details class="nav-group" open="@(Context.Request.Path.StartsWithSegments("/EmployeeContracts") || (Context.Request.Path.StartsWithSegments("/MonthlyPerformance") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceAdmin") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceReports") || Context.Request.Path.StartsWithSegments("/Suggestions") || Context.Request.Path.StartsWithSegments("/EngineeringDocuments") || Context.Request.Path.StartsWithSegments("/ProductWarranty")) ? "open" : null)">
+                Can("MonthlyPerformance.Evaluate") || Can("MonthlyPerformance.Manage") || Can("MonthlyPerformance.Reports") || Can("Suggestions.Submit") || Can("Suggestions.ViewAll") || Can("Suggestions.Manage") || Can("Suggestions.Reports") || Can("EngineeringDocuments.View") || Can("EngineeringDocuments.Manage") || Can("ProductWarranty.Manage") || Can("ProductWarranty.Register") || Can("ProductWarranty.Inquiry") || Can("ProductWarranty.Reports") || Can("OrganizationalAttitude.Participate") || Can("OrganizationalAttitude.Manage") || Can("OrganizationalAttitude.Reports")) {
+                <details class="nav-group" open="@(Context.Request.Path.StartsWithSegments("/EmployeeContracts") || (Context.Request.Path.StartsWithSegments("/MonthlyPerformance") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceAdmin") || Context.Request.Path.StartsWithSegments("/MonthlyPerformanceReports") || Context.Request.Path.StartsWithSegments("/Suggestions") || Context.Request.Path.StartsWithSegments("/EngineeringDocuments") || Context.Request.Path.StartsWithSegments("/ProductWarranty") || Context.Request.Path.StartsWithSegments("/OrganizationalAttitude") || Context.Request.Path.StartsWithSegments("/OrganizationalAttitudeAdmin") || Context.Request.Path.StartsWithSegments("/OrganizationalAttitudeReports")) ? "open" : null)">
                     <summary><span class="nav-icon">▦</span>ماژول‌ها</summary>
                     <div class="nav-submenu">
                         @if (isAdmin || Can("ContractRenewal.Manage") || Can("ContractRenewal.View") || Can("ContractRenewal.List") || Can("ContractRenewal.Reports") || Can("ContractRenewal.Create") || Can("ContractRenewal.Settings") || Can("ContractRenewal.Evaluation.Manage") || Can("ContractRenewal.Workflow")) {
@@ -247,6 +247,20 @@
                                         }
                                     </div>
                                 </details>
+                            </div>
+                        </details>
+                        }
+
+                        @if (isAdmin || Can("OrganizationalAttitude.Participate") || Can("OrganizationalAttitude.Manage") || Can("OrganizationalAttitude.Reports")) {
+                        <details class="nav-subgroup" open="@(Context.Request.Path.StartsWithSegments("/OrganizationalAttitude") || Context.Request.Path.StartsWithSegments("/OrganizationalAttitudeAdmin") || Context.Request.Path.StartsWithSegments("/OrganizationalAttitudeReports") ? "open" : null)">
+                            <summary>مدیریت نگرش‌سنجی سازمانی</summary>
+                            <div class="nav-submenu nav-submenu-nested">
+                                @if (isAdmin || Can("OrganizationalAttitude.Participate")) { <a href="/OrganizationalAttitude/Participate">شرکت در نگرش‌سنجی</a> }
+                                @if (isAdmin || Can("OrganizationalAttitude.Manage")) {
+                                    <a href="/OrganizationalAttitudeAdmin/Periods">مدیریت دوره‌های نگرش‌سنجی</a>
+                                    <a href="/OrganizationalAttitudeAdmin/Questions">بانک پرسش‌ها</a>
+                                }
+                                @if (isAdmin || Can("OrganizationalAttitude.Reports")) { <a href="/OrganizationalAttitudeReports/Index">داشبورد و گزارش‌ها</a> }
                             </div>
                         </details>
                         }

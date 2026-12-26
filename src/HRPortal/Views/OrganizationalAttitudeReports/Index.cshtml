@@ -1,0 +1,76 @@
+@model HRPortal.Models.OrganizationalAttitudeReportVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "داشبورد نگرش‌سنجی سازمانی";
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero"><div><span class="oa-eyebrow">تحلیل داده‌های منابع انسانی</span><h1>داشبورد و گزارش نگرش‌سنجی سازمانی</h1><p>تحلیل نگرش کارکنان به تفکیک ابعاد سازمانی، ویژگی‌های جمعیت‌شناختی و سابقه خدمت</p></div><div class="oa-hero-mark" aria-hidden="true">▥</div></section>
+    <section class="oa-card oa-report-filter">
+        <form method="get" action="/OrganizationalAttitudeReports/Index">
+            <label class="oa-field">انتخاب دوره
+                <select name="periodId" onchange="this.form.submit()">
+                    @foreach (var period in Model.Periods) { <option value="@period.Id" selected="@(Model.Period?.Id == period.Id)">@period.Title · @HRPortal.Services.PersianDateService.Format(period.PeriodStartDate)</option> }
+                </select>
+            </label>
+            @if (Model.Period is not null) { <div class="oa-report-period"><strong>@Model.Period.Title</strong><span>بازه دوره: @HRPortal.Services.PersianDateService.Format(Model.Period.PeriodStartDate) تا @HRPortal.Services.PersianDateService.Format(Model.Period.PeriodEndDate)</span><span>مهلت ثبت پاسخ: @HRPortal.Services.PersianDateService.Format(Model.Period.ResponseStartDate) تا @HRPortal.Services.PersianDateService.Format(Model.Period.ResponseEndDate)</span></div> }
+        </form>
+    </section>
+    @if (Model.Period is null)
+    {
+        <section class="oa-card oa-empty"><h2>دوره‌ای برای گزارش وجود ندارد.</h2><p>ابتدا یک دوره نگرش‌سنجی تعریف کنید.</p></section>
+    }
+    else
+    {
+        <section class="oa-kpis">
+            <div class="oa-kpi"><span>تعداد شرکت‌کنندگان</span><strong>@Model.ResponseCount</strong><small>از حجم نمونه @Model.SampleSize نفر</small></div>
+            <div class="oa-kpi"><span>درصد تحقق حجم نمونه</span><strong>@Model.CompletionPercent.ToString("N1")٪</strong><small>پاسخ‌های نهایی دوره</small></div>
+            <div class="oa-kpi"><span>میانگین امتیاز کل</span><strong>@Model.AverageTotalScore.ToString("N2")</strong><small>مجموع امتیاز همه پرسش‌ها</small></div>
+            <div class="oa-kpi"><span>میانگین نگرش سازمانی</span><strong>@Model.AverageTotalPercent.ToString("N1")٪</strong><small>@Model.TotalQuestionCount پرسش در نتایج</small></div>
+        </section>
+        @if (Model.ResponseCount == 0)
+        {
+            <section class="oa-card oa-empty"><h2>هنوز پاسخی برای این دوره ثبت نشده است.</h2><p>با شروع مشارکت کارکنان، شاخص‌ها و نمودارهای تحلیلی در این صفحه نمایش داده خواهند شد.</p></section>
+        }
+        else
+        {
+            <section class="oa-card">
+                <div class="oa-admin-heading"><div><h2>شاخص نگرش به تفکیک گروه پرسش‌ها</h2><p>درصد امتیاز کسب‌شده از حداکثر امتیاز هر گروه (مقیاس ۱ تا ۵)</p></div></div>
+                <div class="oa-metric-grid">
+                    @foreach (var metric in Model.TypeMetrics)
+                    {
+                        <div class="oa-metric-card"><div class="oa-metric-title">@metric.Title</div><div class="oa-metric-value">@metric.Percent.ToString("N1")٪</div><div class="oa-metric-track"><span style="width:@metric.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></span></div><small>میانگین امتیاز: @metric.AverageScore.ToString("N2") · @metric.QuestionCount پرسش · @metric.Count پاسخ</small></div>
+                    }
+                </div>
+            </section>
+
+            <section class="oa-card">
+                <div class="oa-admin-heading"><div><h2>میانگین هر پرسش</h2><p>پرسش‌ها بر اساس درصد میانگین امتیاز مرتب شده‌اند؛ موارد با امتیاز پایین‌تر، فرصت بررسی دقیق‌تر هستند.</p></div></div>
+                <div class="oa-bars">
+                    @foreach (var metric in Model.QuestionMetrics)
+                    {
+                        <div class="oa-bar-row"><span title="@metric.Title">@metric.Title</span><div class="oa-bar-track"><i style="width:@metric.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></i></div><strong>@metric.AverageScore.ToString("N2") از ۵</strong><small>@metric.Count پاسخ</small></div>
+                    }
+                </div>
+            </section>
+
+            <div class="oa-report-grid">
+                <section class="oa-card"><h2>تحلیل بر اساس رده سنی</h2><p class="oa-report-caption">سن کارکنان در تاریخ شروع دوره</p>@foreach (var m in Model.AgeMetrics) { <div class="oa-breakdown"><div><strong>@m.Title</strong><small>@m.Count نفر</small></div><b>@m.Percent.ToString("N1")٪</b><span><i style="width:@m.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></i></span></div> }</section>
+                <section class="oa-card"><h2>تحلیل بر اساس جنسیت</h2><p class="oa-report-caption">ترکیب مشارکت‌کنندگان و میانگین شاخص نگرش</p>@foreach (var m in Model.GenderMetrics) { <div class="oa-breakdown"><div><strong>@m.Title</strong><small>@m.Count نفر</small></div><b>@m.Percent.ToString("N1")٪</b><span><i style="width:@m.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></i></span></div> }</section>
+                <section class="oa-card"><h2>تحلیل بر اساس سابقه کار</h2><p class="oa-report-caption">محاسبه سابقه خدمت تا تاریخ شروع دوره</p>@foreach (var m in Model.SeniorityMetrics) { <div class="oa-breakdown"><div><strong>@m.Title</strong><small>@m.Count نفر</small></div><b>@m.Percent.ToString("N1")٪</b><span><i style="width:@m.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></i></span></div> }</section>
+                <section class="oa-card"><h2>تحلیل بر اساس تحصیلات</h2><p class="oa-report-caption">سطح تحصیلات ثبت‌شده در پرونده پرسنلی</p>@foreach (var m in Model.EducationMetrics) { <div class="oa-breakdown"><div><strong>@m.Title</strong><small>@m.Count نفر</small></div><b>@m.Percent.ToString("N1")٪</b><span><i style="width:@m.Percent.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)%"></i></span></div> }</section>
+            </div>
+
+            <section class="oa-card">
+                <div class="oa-admin-heading"><div><h2>تحلیل بر اساس واحد سازمانی</h2><p>میانگین نگرش و تعداد مشارکت‌کنندگان هر واحد</p></div></div>
+                <div class="oa-table-wrap"><table class="oa-admin-table"><thead><tr><th>واحد سازمانی</th><th>تعداد شرکت‌کننده</th><th>میانگین امتیاز کل</th><th>شاخص نگرش</th></tr></thead><tbody>
+                    @foreach (var m in Model.UnitMetrics) { <tr><td><strong>@m.Title</strong></td><td>@m.Count</td><td>@m.AverageScore.ToString("N2")</td><td><strong>@m.Percent.ToString("N1")٪</strong></td></tr> }
+                </tbody></table></div>
+            </section>
+        }
+    }
+</div>
+<style>
+.oa-report-filter form{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap}.oa-report-filter .oa-field{width:min(440px,100%)}.oa-report-period{display:flex;flex-direction:column;gap:5px;color:#738497;font-size:.78rem}.oa-report-period strong{color:#244d6b;font-size:.9rem}.oa-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}.oa-kpi{padding:19px;border:1px solid #e2e9ef;border-radius:15px;background:#fff;box-shadow:0 5px 17px rgba(24,49,71,.035)}.oa-kpi span{display:block;color:#65798b;font-size:.78rem;font-weight:700}.oa-kpi strong{display:block;margin:9px 0 5px;color:#193e5b;font-size:1.6rem;font-weight:900}.oa-kpi small{color:#91a0ad;font-size:.72rem}.oa-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.oa-metric-card{padding:15px;border:1px solid #e5ebf0;border-radius:12px}.oa-metric-title{min-height:38px;color:#4e6478;font-size:.82rem;font-weight:800}.oa-metric-value{margin:8px 0;color:#1b4564;font-size:1.4rem;font-weight:900}.oa-metric-track,.oa-bar-track{height:8px;border-radius:20px;overflow:hidden;background:#e9eef2}.oa-metric-track span,.oa-bar-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#2c6086,#7ba2be)}.oa-metric-card small{display:block;margin-top:9px;color:#8795a2;font-size:.72rem}.oa-bars{display:grid;gap:12px}.oa-bar-row{display:grid;grid-template-columns:minmax(180px,3fr) minmax(100px,4fr) 85px 65px;align-items:center;gap:12px}.oa-bar-row>span{font-size:.78rem;color:#50657a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oa-bar-row strong{font-size:.76rem;color:#365771;white-space:nowrap}.oa-bar-row small{color:#8997a4;font-size:.7rem}.oa-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.oa-report-grid .oa-card{margin:0}.oa-report-grid h2{margin:0;color:#244a68;font-size:.95rem}.oa-report-caption{margin:7px 0 15px;color:#93a0ac;font-size:.74rem}.oa-breakdown{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:12px 0}.oa-breakdown div strong{display:block;color:#52687d;font-size:.79rem}.oa-breakdown div small{display:block;color:#9aa6b1;font-size:.7rem}.oa-breakdown>b{color:#305d7c;font-size:.8rem}.oa-breakdown>span{grid-column:span 2;height:6px;border-radius:20px;background:#edf1f4;overflow:hidden}.oa-breakdown>span i{display:block;height:100%;background:#6d94b0;border-radius:20px}
+@media(max-width:900px){.oa-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.oa-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.oa-report-grid{grid-template-columns:1fr}.oa-bar-row{grid-template-columns:1fr 85px}.oa-bar-row .oa-bar-track{grid-column:1/2;grid-row:2}.oa-bar-row small{grid-column:2;grid-row:2}.oa-metric-grid{grid-template-columns:1fr}.oa-kpis{gap:9px}.oa-kpi{padding:14px}.oa-kpi strong{font-size:1.3rem}}
+</style>

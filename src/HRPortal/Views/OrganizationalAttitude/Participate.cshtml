@@ -1,0 +1,133 @@
+@model HRPortal.Models.OrganizationalAttitudeParticipationVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "شرکت در نگرش‌سنجی سازمانی";
+    var stepCount = Model.Groups.Count + 2;
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero">
+        <div>
+            <span class="oa-eyebrow">صدای کارکنان · بهبود مستمر سازمان</span>
+            <h1>نگرش‌سنجی سازمانی</h1>
+            <p>دیدگاه شما به ما کمک می‌کند نقاط قوت و فرصت‌های بهبود محیط کار را بهتر بشناسیم.</p>
+        </div>
+        <div class="oa-hero-mark" aria-hidden="true">◎</div>
+    </section>
+
+    @if (TempData["Success"] is string success) { <div class="oa-alert success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.AlreadySubmittedMessage)) { <div class="oa-alert info">@Model.AlreadySubmittedMessage</div> }
+
+    @if (Model.Periods.Count == 0)
+    {
+        <section class="oa-card oa-empty">
+            <div class="oa-empty-icon">✓</div>
+            <h2>در حال حاضر دوره فعالی برای ثبت پاسخ وجود ندارد</h2>
+            <p>در صورت آغاز دوره جدید و فعال‌شدن مهلت ثبت پاسخ، فرم نگرش‌سنجی از همین بخش در دسترس شما قرار می‌گیرد.</p>
+        </section>
+    }
+    else if (Model.Groups.Count == 0)
+    {
+        <section class="oa-card oa-empty"><h2>پرسش فعالی برای پاسخ‌گویی تعریف نشده است.</h2></section>
+    }
+    else
+    {
+        <form id="oa-survey-form" method="post" action="/OrganizationalAttitude/Submit" class="oa-card oa-form">
+            @Html.AntiForgeryToken()
+            <div class="oa-form-top">
+                <div>
+                    <h2>فرم ارزشیابی نگرش کارکنان</h2>
+                    <p>لطفاً همه پرسش‌ها را با توجه به تجربه واقعی خود پاسخ دهید. پاسخ‌ها پس از تأیید نهایی ثبت می‌شوند.</p>
+                </div>
+                <span class="oa-private"><span>●</span> ثبت پاسخ نهایی و محرمانه</span>
+            </div>
+
+            <div class="oa-progress">
+                <div class="oa-progress-meta"><span id="oa-step-label">مرحله ۱ از @stepCount</span><strong id="oa-progress-percent">۰٪</strong></div>
+                <div class="oa-progress-track"><span id="oa-progress-bar"></span></div>
+            </div>
+
+            <section class="oa-wizard-step" data-step="0">
+                <div class="oa-step-heading"><span class="oa-step-number">۰۱</span><div><h3>انتخاب دوره و راهنمای ارزشیابی</h3><p>دوره‌ای را انتخاب کنید که مهلت پاسخ‌گویی آن فعال است.</p></div></div>
+                <label class="oa-field">دوره نگرش‌سنجی
+                    <select name="periodId" id="oa-period" required>
+                        <option value="">انتخاب دوره...</option>
+                        @foreach (var period in Model.Periods)
+                        {
+                            <option value="@period.Id">@period.Title · @period.DateRange · @period.ResponseCount از @period.SampleSize نفر</option>
+                        }
+                    </select>
+                </label>
+                <div class="oa-instruction">
+                    <div class="oa-instruction-icon">i</div>
+                    <div><strong>راهنمای انتخاب گزینه‌ها</strong><p>برای هر عبارت، گزینه‌ای را انتخاب کنید که بیشترین انطباق را با نظر و تجربه شما دارد. پاسخ درست یا غلط وجود ندارد.</p></div>
+                </div>
+                <div class="oa-scale">
+                    @foreach (var item in new[] { ("۱", "کاملاً مخالفم"), ("۲", "مخالفم"), ("۳", "نه موافقم نه مخالفم"), ("۴", "موافقم"), ("۵", "کاملاً موافقم") })
+                    {
+                        <div class="oa-scale-item"><b>@item.Item1</b><span>@item.Item2</span></div>
+                    }
+                </div>
+                <div class="oa-note">هر کارمند برای هر دوره فقط یک‌بار می‌تواند پاسخ نهایی ثبت کند. پس از ثبت نهایی، امکان تغییر پاسخ وجود ندارد.</div>
+            </section>
+
+            @{
+                var groupIndex = 0;
+            }
+            @foreach (var group in Model.Groups)
+            {
+                groupIndex++;
+                <section class="oa-wizard-step" data-step="@groupIndex" data-survey-group data-type="@group.Type" hidden>
+                    <div class="oa-step-heading">
+                        <span class="oa-step-number">@groupIndex.ToString("00")</span>
+                        <div><h3>@group.Type</h3><p>برای ادامه، به همه پرسش‌های این بخش پاسخ دهید.</p></div>
+                    </div>
+                    <div class="oa-table-wrap">
+                        <table class="oa-question-table">
+                            <thead><tr><th>ردیف</th><th>پرسش</th><th>ارزشیابی شما</th></tr></thead>
+                            <tbody>
+                            @for (var index = 0; index < group.Questions.Count; index++)
+                            {
+                                var question = group.Questions[index];
+                                <tr>
+                                    <td class="oa-row-number">@(index + 1)</td>
+                                    <td><span class="oa-question-code">@question.Code</span><strong>@question.Title</strong>
+                                        @if (!string.IsNullOrWhiteSpace(question.Description)) { <small>@question.Description</small> }
+                                    </td>
+                                    <td>
+                                        <select name="scores[@question.Id]" class="oa-score-select" data-question-id="@question.Id" required aria-label="امتیاز پرسش @question.Code">
+                                            <option value="">انتخاب امتیاز</option>
+                                            <option value="1">کاملاً مخالفم (۱)</option>
+                                            <option value="2">مخالفم (۲)</option>
+                                            <option value="3">نه موافقم نه مخالفم (۳)</option>
+                                            <option value="4">موافقم (۴)</option>
+                                            <option value="5">کاملاً موافقم (۵)</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="oa-section-total"><span>مجموع امتیاز این بخش</span><strong data-section-total>۰</strong><small>از حداکثر @(group.Questions.Count * 5) امتیاز</small></div>
+                </section>
+            }
+
+            <section class="oa-wizard-step" data-step="@(Model.Groups.Count + 1)" id="oa-final-step" hidden>
+                <div class="oa-step-heading"><span class="oa-step-number">پایان</span><div><h3>پیش‌نمایش و تأیید نهایی</h3><p>نتایج انتخاب‌شده را به تفکیک گروه مرور کنید؛ سپس ثبت نهایی را انجام دهید.</p></div></div>
+                <div id="oa-preview" class="oa-preview"></div>
+                <div class="oa-grand-total"><span>مجموع امتیاز کل</span><strong id="oa-grand-total">۰</strong></div>
+                <div class="oa-note">با انتخاب «ثبت نهایی»، پاسخ‌های شما به‌صورت قطعی ذخیره می‌شود و امکان ویرایش یا ثبت دوباره در همین دوره وجود نخواهد داشت.</div>
+            </section>
+
+            <div class="oa-wizard-actions">
+                <button type="button" class="oa-btn secondary" id="oa-prev" disabled>مرحله قبل</button>
+                <span class="oa-action-hint">امتیاز هر بخش با انتخاب گزینه‌ها به‌صورت لحظه‌ای محاسبه می‌شود.</span>
+                <button type="button" class="oa-btn primary" id="oa-next">مرحله بعد</button>
+                <button type="submit" class="oa-btn primary" id="oa-submit" hidden>تأیید و ثبت نهایی</button>
+            </div>
+        </form>
+    }
+</div>
+<script src="~/js/organizational-attitude.js" asp-append-version="true"></script>

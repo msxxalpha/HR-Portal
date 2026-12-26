@@ -1,0 +1,96 @@
+@model HRPortal.Models.OrganizationalAttitudeQuestionsVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "بانک پرسش‌های نگرش‌سنجی";
+    var editing = Model.Editing;
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero"><div><span class="oa-eyebrow">مدیریت اطلاعات پایه</span><h1>بانک پرسش‌های نگرش‌سنجی</h1><p>مدیریت پرسش‌ها، گروه‌بندی، ترتیب نمایش و وضعیت فعال‌بودن</p></div><div class="oa-hero-mark" aria-hidden="true">≡</div></section>
+    @if (TempData["Success"] is string success) { <div class="oa-alert success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+
+    <section class="oa-card">
+        <div class="oa-admin-heading"><div><h2>@(editing is null ? "افزودن پرسش جدید" : "ویرایش پرسش " + editing.Code)</h2><p>کد پرسش برای موارد جدید به‌صورت خودکار از q1 به بعد تولید می‌شود.</p></div><a class="oa-admin-link" href="/OrganizationalAttitudeAdmin/Periods">مدیریت دوره‌ها ←</a></div>
+        <form method="post" action="/OrganizationalAttitudeAdmin/SaveQuestion">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@(editing?.Id ?? 0)" />
+            <div class="oa-admin-grid question-grid">
+                <label class="oa-field">کد پرسش <input value="@(editing?.Code ?? "تولید خودکار")" readonly /></label>
+                <label class="oa-field">نوع پرسش *
+                    <select name="type" required>
+                        @foreach (var type in Model.Types) { <option value="@type" selected="@(editing?.Type == type)">@type</option> }
+                    </select>
+                </label>
+                <label class="oa-field">ترتیب نمایش
+                    <input type="number" name="sortOrder" min="0" max="100000" value="@(editing?.SortOrder ?? 0)" />
+                </label>
+                <label class="oa-field oa-wide">عنوان پرسش *
+                    <textarea name="title" rows="3" maxlength="1000" required>@editing?.Title</textarea>
+                </label>
+                <label class="oa-field oa-wide">توضیحات / راهنمای پاسخ‌گویی
+                    <textarea name="description" rows="2" maxlength="1000">@editing?.Description</textarea>
+                </label>
+                <label class="oa-field oa-check-field">وضعیت پرسش <span><input type="checkbox" name="isActive" value="true" checked="@(editing?.IsActive ?? true)" /> فعال باشد</span></label>
+            </div>
+            <div class="oa-admin-actions"><button type="submit" class="oa-btn primary">@(editing is null ? "ثبت پرسش" : "ذخیره تغییرات")</button>@if (editing is not null) { <a class="oa-btn secondary" href="/OrganizationalAttitudeAdmin/Questions">انصراف</a> }</div>
+        </form>
+    </section>
+
+    <section class="oa-card">
+        <div class="oa-admin-heading"><div><h2>فهرست پرسش‌ها</h2><p>پرسش‌های اولیه از فایل پیوست بارگذاری شده‌اند؛ سوابق پاسخ‌های ثبت‌شده با حذف یا ویرایش پرسش از بین نمی‌روند.</p></div><span class="oa-count-pill">@Model.Questions.Count پرسش</span></div>
+        <div class="oa-question-filters">
+            <input type="search" id="oa-question-search" placeholder="جست‌وجو در کد، متن یا گروه پرسش..." />
+            <select id="oa-type-filter"><option value="">همه گروه‌ها</option>@foreach (var type in Model.Types) { <option value="@type">@type</option> }</select>
+            <select id="oa-status-filter"><option value="">همه وضعیت‌ها</option><option value="فعال">فعال</option><option value="غیرفعال">غیرفعال</option></select>
+        </div>
+        <div class="oa-table-wrap">
+            <table class="oa-admin-table" id="oa-questions-table">
+                <thead><tr><th>کد</th><th>متن پرسش</th><th>گروه</th><th>وضعیت / ترتیب</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var q in Model.Questions)
+                {
+                    <tr data-type="@q.Type" data-status="@(q.IsActive ? "فعال" : "غیرفعال")">
+                        <td><span class="oa-question-code">@q.Code</span></td>
+                        <td><strong>@q.Title</strong>@if (!string.IsNullOrWhiteSpace(q.Description)) { <small>@q.Description</small> }</td>
+                        <td>@q.Type</td>
+                        <td><span class="oa-status @(q.IsActive ? "active" : "inactive")">@(q.IsActive ? "فعال" : "غیرفعال")</span><small>ترتیب: @q.SortOrder</small></td>
+                        <td><div class="oa-row-actions"><a class="oa-small-link" href="/OrganizationalAttitudeAdmin/Questions?editId=@q.Id">ویرایش</a>
+                            <form method="post" action="/OrganizationalAttitudeAdmin/DeleteQuestion" onsubmit="return confirm('پرسش حذف یا در صورت داشتن سابقه پاسخ، غیرفعال می‌شود. ادامه می‌دهید؟');">
+                                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@q.Id" /><button class="oa-small-link danger" type="submit">حذف / غیرفعال</button>
+                            </form></div></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div id="oa-no-question-results" class="oa-muted-cell" hidden>پرسشی با فیلترهای انتخابی یافت نشد.</div>
+    </section>
+</div>
+<style>
+.question-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.question-grid input:not([type=checkbox]),.question-grid select,.question-grid textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit;font-weight:450}.oa-question-filters{display:flex;gap:10px;margin:0 0 14px}.oa-question-filters input,.oa-question-filters select{padding:10px;border:1px solid #d5dee7;border-radius:9px;min-width:160px}.oa-question-filters input{flex:1}
+@media(max-width:800px){.question-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.question-grid{grid-template-columns:1fr}.question-grid .oa-wide{grid-column:auto}.oa-question-filters{flex-direction:column}}
+</style>
+<script>
+(() => {
+    const table = document.getElementById("oa-questions-table");
+    if (!table) return;
+    const search = document.getElementById("oa-question-search");
+    const type = document.getElementById("oa-type-filter");
+    const status = document.getElementById("oa-status-filter");
+    const empty = document.getElementById("oa-no-question-results");
+    const filter = () => {
+        const term = (search.value || "").trim().toLocaleLowerCase();
+        let visible = 0;
+        table.querySelectorAll("tbody tr").forEach(row => {
+            const match = (!term || row.textContent.toLocaleLowerCase().includes(term)) &&
+                (!type.value || row.dataset.type === type.value) &&
+                (!status.value || row.dataset.status === status.value);
+            row.hidden = !match;
+            if (match) visible++;
+        });
+        empty.hidden = visible !== 0;
+    };
+    [search, type, status].forEach(control => control.addEventListener("input", filter));
+})();
+</script>

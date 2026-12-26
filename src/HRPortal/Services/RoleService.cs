@@ -11,7 +11,7 @@ public class RoleService(HRPortalDbContext db)
     {
         "HR_MANAGER", "ORG_MANAGER", "SETTINGS_MANAGER", "PAYROLL_USER", "EMPLOYEE",
         "USER_MANAGER", "ROLE_MANAGER", "WORKFLOW_MANAGER", "SUGGESTION_MANAGER",
-        "PERFORMANCE_MANAGER", "PERFORMANCE_EVALUATOR", "OUTSOURCED_SERVICES_MANAGER", "ENGINEERING_DOCUMENTS_MANAGER", "QUALITY_AUDIT_MANAGER"
+        "PERFORMANCE_MANAGER", "PERFORMANCE_EVALUATOR", "OUTSOURCED_SERVICES_MANAGER", "ENGINEERING_DOCUMENTS_MANAGER", "QUALITY_AUDIT_MANAGER", "ORGANIZATIONAL_ATTITUDE_MANAGER"
     };
 
     public static bool IsBuiltInRoleCode(string? code) =>
@@ -81,7 +81,10 @@ public class RoleService(HRPortalDbContext db)
         ("QualityAudits.Audit", "ثبت عدم انطباق و درخواست اقدام اصلاحی", "ماژولهای سیستم مدیریت کیفیت"),
         ("QualityAudits.CorrectiveAction", "تکمیل تحلیل علل و برنامه اقدام اصلاحی", "ماژولهای سیستم مدیریت کیفیت"),
         ("QualityAudits.Reports", "مشاهده گزارش‌های ممیزی و عدم انطباق", "ماژولهای سیستم مدیریت کیفیت"),
-        ("EngineeringDocuments.Manage", "مدیریت ساختار و مستندات مهندسی", "مدیریت عملیات کارخانه")
+        ("EngineeringDocuments.Manage", "مدیریت ساختار و مستندات مهندسی", "مدیریت عملیات کارخانه"),
+        ("OrganizationalAttitude.Participate", "شرکت در نگرش‌سنجی سازمانی", "مدیریت نگرش‌سنجی سازمانی"),
+        ("OrganizationalAttitude.Manage", "مدیریت دوره‌ها و بانک پرسش‌های نگرش‌سنجی", "مدیریت نگرش‌سنجی سازمانی"),
+        ("OrganizationalAttitude.Reports", "مشاهده داشبورد و گزارش‌های نگرش‌سنجی", "مدیریت نگرش‌سنجی سازمانی")
     ];
 
     public sealed record OrganizationRankNode(
@@ -161,7 +164,7 @@ public class RoleService(HRPortalDbContext db)
         await EnsureRoleAsync("PAYROLL_USER", "گزارش فیش حقوقی", "دسترسی به فیش حقوقی",
             ["Payroll.View", "PersonnelOrder.View", "Workflow.Inbox"]);
         await EnsureRoleAsync("EMPLOYEE", "کاربر کارکنان", "نقش پیش‌فرض کارکنان برای استفاده از خدمات پرسنلی و مشاهده عملکرد شخصی",
-            ["Payroll.View", "PersonnelOrder.View", "Workflow.Inbox", "MonthlyPerformance.View", "Suggestions.Submit", "OutsourcedServices.Create", "EngineeringDocuments.View"]);
+            ["Payroll.View", "PersonnelOrder.View", "Workflow.Inbox", "MonthlyPerformance.View", "Suggestions.Submit", "OutsourcedServices.Create", "EngineeringDocuments.View", "OrganizationalAttitude.Participate"]);
         var defaultRoleId = await db.Roles.Where(x => x.Code == "EMPLOYEE").Select(x => x.Id).SingleAsync();
         var assignedEmployees = await db.EmployeeRoles
             .Where(x => x.Role.Code == "EMPLOYEE")
@@ -193,6 +196,9 @@ public class RoleService(HRPortalDbContext db)
         await EnsureRoleAsync("QUALITY_AUDIT_MANAGER", "مدیریت فرایند ممیزی",
             "مدیریت نقشه فرایندی، دوره‌های ممیزی، مراجع استاندارد و گزارش‌ها",
             ["QualityAudits.View", "QualityAudits.Manage", "QualityAudits.Audit", "QualityAudits.CorrectiveAction", "QualityAudits.Reports", "Workflow.Inbox"]);
+        await EnsureRoleAsync("ORGANIZATIONAL_ATTITUDE_MANAGER", "مدیریت نگرش‌سنجی سازمانی",
+            "مدیریت دوره‌ها، بانک پرسش‌ها و گزارش‌های نگرش‌سنجی سازمان",
+            ["OrganizationalAttitude.Manage", "OrganizationalAttitude.Reports"]);
 
         // Existing roles that already hold the legacy all-access renewal permission
         // receive the new granular capabilities too; no existing assignment is revoked.

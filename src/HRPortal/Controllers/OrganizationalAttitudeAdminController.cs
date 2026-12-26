@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace HRPortal.Controllers;
 
 [Authorize(Policy = "OrganizationalAttitude.Manage")]
-public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Controller
+public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditService audit) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Periods(int? editId)
@@ -275,6 +275,66 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
     }
 
     [HttpGet]
+    public async Task<IActionResult> Responses(int? periodId)
+    {
+        var periods = await db.OrganizationalAttitudePeriods.AsNoTracking()
+            .OrderByDescending(x => x.PeriodStartDate)
+            .ToListAsync();
+        var selected = periods.FirstOrDefault(x => x.Id == periodId) ?? periods.FirstOrDefault();
+        ViewBag.Periods = periods;
+        ViewBag.SelectedPeriodId = selected?.Id;
+
+        if (selected is null)
+            return View(new List<OrganizationalAttitudeResponse>());
+
+        var responses = await db.OrganizationalAttitudeResponses.AsNoTracking()
+            .Where(x => x.PeriodId == selected.Id)
+            .Include(x => x.Answers)
+            .OrderBy(x => x.FullNameSnapshot)
+            .ToListAsync();
+        return View(responses);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteResponse(int id)
+    {
+        var response = await db.OrganizationalAttitudeResponses
+            .Include(x => x.Period)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (response is null) return NotFound();
+
+        var period = response.Period;
+        db.OrganizationalAttitudeResponses.Remove(response);
+        await db.SaveChangesAsync();
+
+        var today = MonthlyPerformanceService.NowIran().Date;
+        if (!period.IsDeleted &&
+            period.ClosedReason == "تکمیل حجم نمونه" &&
+            period.ResponseStartDate.Date <= today &&
+            period.ResponseEndDate.Date >= today)
+        {
+            var remaining = await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == period.Id);
+            if (remaining < period.SampleSize)
+            {
+                period.IsEnabled = true;
+                period.ClosedReason = null;
+                period.ClosedAtUtc = null;
+                period.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+            }
+        }
+
+        await audit.WriteAsync(
+            "حذف پاسخ نگرش‌سنجی",
+            "OrganizationalAttitudeResponse",
+            response.Id.ToString(),
+            $"{response.PersonnelNumberSnapshot} - {response.FullNameSnapshot}");
+
+        TempData["Success"] = "پاسخ انتخاب‌شده حذف شد. در صورت فعال بودن مهلت و تکمیل‌نشدن حدنصاب، امکان ثبت مجدد برای کارمند فراهم است.";
+        return RedirectToAction(nameof(Responses), new { periodId = period.Id });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> ExportPeriod(int periodId)
     {
         var period = await db.OrganizationalAttitudePeriods.AsNoTracking()
@@ -297,9 +357,9 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
                 answer.QuestionTitleSnapshot, answer.QuestionTypeSnapshot, answer.SortOrderSnapshot);
             if (!questionVersions.Contains(key)) questionVersions.Add(key);
         }
-        foreach (var q in bank)
+        if (responses.Count == 0)
         {
-            if (!questionVersions.Any(x => x.QuestionId == q.Id))
+            foreach (var q in bank.Where(x => x.IsActive))
                 questionVersions.Add(new ExportQuestion(q.Id, q.Code, q.Title, q.Type, q.SortOrder));
         }
 

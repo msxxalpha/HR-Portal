@@ -1,0 +1,70 @@
+@model List<HRPortal.Models.OrganizationalAttitudeResponse>
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "مدیریت نتایج نگرش‌سنجی";
+    var periods = ViewBag.Periods as List<HRPortal.Models.OrganizationalAttitudePeriod> ?? new();
+    int? selectedPeriodId = ViewBag.SelectedPeriodId as int?;
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero"><div><span class="oa-eyebrow">مدیریت داده‌های ثبت‌شده</span><h1>نتایج نگرش‌سنجی سازمانی</h1><p>مشاهده پاسخ‌های نهایی، مرور امتیازها و مدیریت سوابق ثبت‌شده</p></div><div class="oa-hero-mark" aria-hidden="true">▤</div></section>
+    @if (TempData["Success"] is string success) { <div class="oa-alert success">@success</div> }
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+    <section class="oa-card">
+        <form method="get" action="/OrganizationalAttitudeAdmin/Responses" class="oa-results-filter">
+            <label class="oa-field">دوره نگرش‌سنجی
+                <select name="periodId" onchange="this.form.submit()">
+                    @foreach (var period in periods)
+                    {
+                        <option value="@period.Id" selected="@(selectedPeriodId == period.Id)">@period.Title @if (period.IsDeleted) { <text> (بایگانی)</text> }</option>
+                    }
+                </select>
+            </label>
+            @if (selectedPeriodId.HasValue)
+            {
+                <a class="oa-btn secondary" href="/OrganizationalAttitudeAdmin/ExportPeriod?periodId=@selectedPeriodId">دریافت اکسل نتایج دوره</a>
+            }
+            <span class="oa-count-pill">@Model.Count پاسخ نهایی</span>
+        </form>
+        <div class="oa-table-wrap">
+            <table class="oa-admin-table oa-results-table">
+                <thead><tr><th>شرکت‌کننده</th><th>مشخصات جمعیت‌شناختی</th><th>واحد سازمانی</th><th>امتیاز کل</th><th>جزئیات پاسخ‌ها</th><th>عملیات</th></tr></thead>
+                <tbody>
+                @foreach (var response in Model)
+                {
+                    var answerGroups = response.Answers.GroupBy(x => x.QuestionTypeSnapshot).ToList();
+                    <tr>
+                        <td><strong>@response.FullNameSnapshot</strong><small>شماره پرسنلی: @response.PersonnelNumberSnapshot</small></td>
+                        <td>@response.GenderSnapshot<small>سن: @(response.AgeAtPeriodStart?.ToString() ?? "نامشخص") · سابقه: @(response.ServiceYearsAtPeriodStart?.ToString("N1") ?? "نامشخص") سال</small><small>تحصیلات: @(response.EducationLevelSnapshot ?? "ثبت‌نشده")</small></td>
+                        <td>@response.OrganizationUnitSnapshot</td>
+                        <td><strong class="oa-score-number">@response.TotalScore</strong><small>از @(response.Answers.Count * 5)</small></td>
+                        <td>
+                            <details class="oa-result-details">
+                                <summary>مشاهده @response.Answers.Count پاسخ</summary>
+                                @foreach (var group in answerGroups)
+                                {
+                                    <div class="oa-answer-group"><strong>@group.Key</strong><span>مجموع: @group.Sum(x => x.Score)</span>
+                                        <ul>@foreach (var answer in group.OrderBy(x => x.SortOrderSnapshot)) { <li><span>@answer.QuestionCodeSnapshot ـ @answer.QuestionTitleSnapshot</span><b>@answer.Score از ۵</b></li> }</ul>
+                                    </div>
+                                }
+                            </details>
+                        </td>
+                        <td>
+                            <form method="post" action="/OrganizationalAttitudeAdmin/DeleteResponse" onsubmit="return confirm('با حذف این پاسخ، امتیازهای ثبت‌شده آن نیز حذف می‌شود. ادامه می‌دهید؟');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@response.Id" />
+                                <button type="submit" class="oa-small-link danger">حذف پاسخ</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                @if (Model.Count == 0) { <tr><td colspan="6" class="oa-muted-cell">برای دوره انتخاب‌شده هنوز پاسخی ثبت نشده است.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+        <p class="oa-admin-note">برای حفظ یکپارچگی سوابق، متن و امتیاز پاسخ نهایی پس از ثبت توسط کارمند قابل ویرایش نیست؛ در صورت وجود ثبت اشتباه، مدیر می‌تواند پاسخ را حذف کند تا در صورت فعال بودن مهلت، کارمند مجدداً پاسخ دهد. عملیات حذف در لاگ فعالیت سامانه ثبت می‌شود.</p>
+    </section>
+</div>
+<style>
+.oa-results-filter{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}.oa-results-filter .oa-field{min-width:300px;max-width:520px;flex:1}.oa-results-filter select{width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit}.oa-results-table{min-width:1120px}.oa-score-number{font-size:1.15rem;color:#1b4564}.oa-result-details summary{cursor:pointer;color:#2d6185;font-size:.78rem;font-weight:800}.oa-answer-group{margin-top:10px;padding:10px;border:1px solid #e6ecf1;border-radius:9px;background:#fafcfd}.oa-answer-group>strong{display:block;color:#264d6a;font-size:.78rem}.oa-answer-group>span{display:block;color:#66798c;font-size:.73rem;margin-top:3px}.oa-answer-group ul{list-style:none;padding:0;margin:8px 0 0}.oa-answer-group li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #edf1f4;font-size:.72rem}.oa-answer-group li span{line-height:1.8}.oa-answer-group li b{white-space:nowrap;color:#315b79}.oa-admin-note{margin-top:16px;color:#7c8996;font-size:.76rem;line-height:1.9}
+</style>

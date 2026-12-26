@@ -221,6 +221,8 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
             employee.OrganizationDepartment?.Title,
             employee.OrganizationSection?.Title
         }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
-        return parts.Length == 0 ? "نامشخص" : string.Join(" / ", parts);
+        if (parts.Length == 0) return "نامشخص";
+        var label = string.Join(" / ", parts);
+        return label.Length <= 500 ? label : label[..500];
     }
 }

@@ -88,12 +88,10 @@ public static class OrganizationalAttitudeSeedData
 
     public static async Task SeedAsync(HRPortalDbContext db)
     {
-        // Seed the attached source questionnaire only for a genuinely empty bank.
-        // Deleted or deactivated questions must not reappear after an application restart.
-        if (await db.OrganizationalAttitudeQuestions.AnyAsync())
-            return;
-
-        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Fill only missing seed codes. Soft-deleted/deactivated questions retain
+        // their code, so a later startup will not recreate or reactivate them.
+        var existing = (await db.OrganizationalAttitudeQuestions.AsNoTracking()
+            .Select(x => x.Code).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var codeNumber = 0;
         var pending = new List<OrganizationalAttitudeQuestion>();
         foreach (var group in SeedQuestions)

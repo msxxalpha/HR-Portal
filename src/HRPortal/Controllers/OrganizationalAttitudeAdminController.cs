@@ -142,7 +142,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
             db.OrganizationalAttitudePeriods.Remove(period);
         }
         await db.SaveChangesAsync();
-        TempData["Success"] = hasResponses
+        TempData["Success"] = hasResponses || hasExtensions
             ? "دوره دارای پاسخ یا سوابق تمدید، بدون حذف سوابق به بایگانی منتقل شد."
             : "دوره حذف شد.";
         return RedirectToAction(nameof(Periods));
@@ -354,10 +354,12 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
         {
             var response = responses[r];
             var row = r + 3;
-            ws.Cell(row, 1).Value = response.AgeAtPeriodStart;
+            if (response.AgeAtPeriodStart.HasValue)
+                ws.Cell(row, 1).Value = response.AgeAtPeriodStart.Value;
             ws.Cell(row, 2).Value = response.GenderSnapshot;
             ws.Cell(row, 3).Value = response.EducationLevelSnapshot;
-            ws.Cell(row, 4).Value = response.ServiceYearsAtPeriodStart;
+            if (response.ServiceYearsAtPeriodStart.HasValue)
+                ws.Cell(row, 4).Value = response.ServiceYearsAtPeriodStart.Value;
             ws.Cell(row, 5).Value = response.OrganizationUnitSnapshot;
             ws.Cell(row, 6).Value = response.PersonnelNumberSnapshot;
             ws.Cell(row, 7).Value = response.FullNameSnapshot;

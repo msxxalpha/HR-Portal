@@ -11,6 +11,10 @@ public static class DatabaseInitializer
         await EnsureSchemaAsync(db);
         await EnsureAuditLogSchemaAsync(db);
         await db.Database.ExecuteSqlRawAsync(@"
+IF OBJECT_ID(N'dbo.Employees', N'U') IS NOT NULL
+AND COL_LENGTH(N'dbo.Employees', N'EducationLevel') IS NULL
+    ALTER TABLE [dbo].[Employees] ADD [EducationLevel] nvarchar(100) NULL;
+
 IF OBJECT_ID(N'dbo.SystemSettings', N'U') IS NOT NULL
 AND COL_LENGTH(N'dbo.SystemSettings', N'PayrollMinimumYear') IS NULL
     ALTER TABLE [dbo].[SystemSettings] ADD [PayrollMinimumYear] int NOT NULL

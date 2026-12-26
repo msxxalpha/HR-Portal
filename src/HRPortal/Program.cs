@@ -100,6 +100,7 @@ builder.Services.AddScoped<MonthlyPerformanceService>();
 builder.Services.AddScoped<MonthlyPerformanceImprovementService>();
 builder.Services.AddScoped<ContractRenewalWorkflowService>();
 builder.Services.AddHostedService<ContractRenewalEvaluationTimeoutService>();
+builder.Services.AddHostedService<OrganizationalAttitudePeriodClosureService>();
 builder.Services.AddScoped<ContractRenewalPdfService>();
 builder.Services.AddScoped<WorkflowProcessPdfService>();
 builder.Services.AddScoped<EmploymentContractPdfService>();

@@ -63,7 +63,7 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
                 return new OrganizationalAttitudeMetricVm
                 {
                     Title = group.Key,
-                    AverageScore = Math.Round(responseValues.Average(x => x.Score), 2),
+                    AverageScore = Math.Round(responseValues.Average(x => (decimal)x.Score), 2),
                     Percent = Math.Round(responseValues.Average(x => x.Percent), 1),
                     Count = responseValues.Count,
                     QuestionCount = group.Select(x => x.QuestionId).Distinct().Count()
@@ -79,7 +79,7 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
             {
                 Title = $"{group.Key.QuestionCodeSnapshot} ـ {group.Key.QuestionTitleSnapshot}",
                 AverageScore = Math.Round(group.Average(x => (decimal)x.Score), 2),
-                Percent = Math.Round(group.Average(x => x.Score) * 20m, 1),
+                Percent = Math.Round(group.Average(x => (decimal)x.Score) * 20m, 1),
                 Count = group.Count()
             })
             .OrderBy(x => x.Percent).ToList();

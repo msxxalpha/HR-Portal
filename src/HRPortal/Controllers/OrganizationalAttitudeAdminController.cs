@@ -129,7 +129,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
         if (period is null) return NotFound();
 
         var hasResponses = await db.OrganizationalAttitudeResponses.AnyAsync(x => x.PeriodId == id);
-        if (hasResponses)
+        var hasExtensions = await db.OrganizationalAttitudePeriodExtensions.AnyAsync(x => x.PeriodId == id);
+        if (hasResponses || hasExtensions)
         {
             period.IsDeleted = true;
             period.IsEnabled = false;
@@ -142,7 +143,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
         }
         await db.SaveChangesAsync();
         TempData["Success"] = hasResponses
-            ? "دوره دارای پاسخ، بدون حذف سوابق به بایگانی منتقل شد."
+            ? "دوره دارای پاسخ یا سوابق تمدید، بدون حذف سوابق به بایگانی منتقل شد."
             : "دوره حذف شد.";
         return RedirectToAction(nameof(Periods));
     }
@@ -265,18 +266,11 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db) : Contr
         var question = await db.OrganizationalAttitudeQuestions.FindAsync(id);
         if (question is null) return NotFound();
 
-        if (await db.OrganizationalAttitudeAnswers.AnyAsync(x => x.QuestionId == id))
-        {
-            question.IsActive = false;
-            question.UpdatedAtUtc = DateTime.UtcNow;
-            TempData["Success"] = "این پرسش دارای سابقه پاسخ است؛ برای حفظ سوابق، غیرفعال شد.";
-        }
-        else
-        {
-            db.OrganizationalAttitudeQuestions.Remove(question);
-            TempData["Success"] = "پرسش حذف شد.";
-        }
+        // Preserve the question code and historical references; deletion is soft.
+        question.IsActive = false;
+        question.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
+        TempData["Success"] = "پرسش غیرفعال شد؛ کد و سوابق آن برای حفظ یکپارچگی گزارش‌ها نگهداری می‌شود.";
         return RedirectToAction(nameof(Questions));
     }
 

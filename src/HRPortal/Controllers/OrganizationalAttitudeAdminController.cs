@@ -457,6 +457,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
 
         var column = demographics.Length + 1;
         var columnsByType = grouped.GroupBy(x => x.Type).ToList();
+        var subtotalColumns = new List<int>();
+        var typeHeaderRanges = new List<(int StartColumn, int EndColumn)>();
         foreach (var group in columnsByType)
         {
             var questionStart = column;
@@ -467,11 +469,13 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                 column++;
             }
             var subtotalColumn = column++;
+            subtotalColumns.Add(subtotalColumn);
             ws.Cell(2, subtotalColumn).Value = "مجموع امتیاز";
             if (subtotalColumn >= questionStart)
             {
                 ws.Range(1, questionStart, 1, subtotalColumn).Merge();
                 ws.Cell(1, questionStart).Value = group.Key;
+                typeHeaderRanges.Add((questionStart, subtotalColumn));
             }
         }
         var totalColumn = column;
@@ -520,6 +524,45 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         ws.Range(1, 1, 2, totalColumn).Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
         ws.Range(1, 1, 2, totalColumn).Style.Fill.BackgroundColor = XLColor.FromHtml("#183650");
         ws.Range(1, 1, 2, totalColumn).Style.Font.FontColor = XLColor.White;
+
+        // Group/type header bands use a light blue-grey fill to distinguish them
+        // from the individual question headings underneath.
+        foreach (var range in typeHeaderRanges)
+        {
+            var typeHeader = ws.Range(1, range.StartColumn, 1, range.EndColumn);
+            typeHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#DCE7F0");
+            typeHeader.Style.Font.FontColor = XLColor.FromHtml("#173650");
+            typeHeader.Style.Font.Bold = true;
+            typeHeader.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            typeHeader.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
+        }
+
+        // Every per-type subtotal column is visually separated and bold from
+        // its header through all participant rows.
+        var lastDataRow = Math.Max(2, responses.Count + 2);
+        foreach (var subtotalColumn in subtotalColumns)
+        {
+            var subtotalRange = ws.Range(1, subtotalColumn, lastDataRow, subtotalColumn);
+            subtotalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#EAF1F7");
+            subtotalRange.Style.Font.FontColor = XLColor.FromHtml("#244E70");
+            subtotalRange.Style.Font.Bold = true;
+            subtotalRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+            ws.Range(1, subtotalColumn, 2, subtotalColumn).Style.Fill.BackgroundColor =
+                XLColor.FromHtml("#D2E0EC");
+        }
+
+        // The grand-total column receives a separate emphasis and remains bold
+        // for every employee row as well as both merged header cells.
+        var grandTotalRange = ws.Range(1, totalColumn, lastDataRow, totalColumn);
+        grandTotalRange.Style.Fill.BackgroundColor = XLColor.FromHtml("#DCE7F0");
+        grandTotalRange.Style.Font.FontColor = XLColor.FromHtml("#173650");
+        grandTotalRange.Style.Font.Bold = true;
+        grandTotalRange.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        var grandTotalHeader = ws.Range(1, totalColumn, 2, totalColumn);
+        grandTotalHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#183650");
+        grandTotalHeader.Style.Font.FontColor = XLColor.White;
+        grandTotalHeader.Style.Font.Bold = true;
+
         ws.Row(1).Height = 28;
         ws.Row(2).Height = 105;
         ws.SheetView.FreezeRows(2);

@@ -97,6 +97,7 @@ foreach (var providerType in typeof(IWorkflowFormDefinitionProvider).Assembly.Ge
 }
 builder.Services.AddScoped<SystemFormRegistrationService>();
 builder.Services.AddScoped<MonthlyPerformanceService>();
+builder.Services.AddScoped<OrganizationalAttitudeSamplingService>();
 builder.Services.AddScoped<MonthlyPerformanceImprovementService>();
 builder.Services.AddScoped<ContractRenewalWorkflowService>();
 builder.Services.AddHostedService<ContractRenewalEvaluationTimeoutService>();

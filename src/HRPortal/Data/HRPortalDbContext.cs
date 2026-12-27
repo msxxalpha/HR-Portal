@@ -90,6 +90,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
     public DbSet<QualityAuditReviewReason> QualityAuditReviewReasons => Set<QualityAuditReviewReason>();
     public DbSet<QualityAuditReviewRound> QualityAuditReviewRounds => Set<QualityAuditReviewRound>();
     public DbSet<OrganizationalAttitudePeriod> OrganizationalAttitudePeriods => Set<OrganizationalAttitudePeriod>();
+    public DbSet<OrganizationalAttitudeSampleSizeRow> OrganizationalAttitudeSampleSizeRows => Set<OrganizationalAttitudeSampleSizeRow>();
     public DbSet<OrganizationalAttitudeQuestion> OrganizationalAttitudeQuestions => Set<OrganizationalAttitudeQuestion>();
     public DbSet<OrganizationalAttitudeResponse> OrganizationalAttitudeResponses => Set<OrganizationalAttitudeResponse>();
     public DbSet<OrganizationalAttitudeAnswer> OrganizationalAttitudeAnswers => Set<OrganizationalAttitudeAnswer>();
@@ -978,9 +979,27 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.ResponseStartDate).HasColumnType("date");
             e.Property(x => x.ResponseEndDate).HasColumnType("date");
             e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.SampleSizeCalculated).HasPrecision(18, 8);
             e.Property(x => x.ClosedReason).HasMaxLength(80);
             e.HasIndex(x => x.Code).IsUnique();
             e.HasIndex(x => new { x.IsDeleted, x.IsEnabled, x.ResponseStartDate, x.ResponseEndDate });
+        });
+        modelBuilder.Entity<OrganizationalAttitudeSampleSizeRow>(e =>
+        {
+            e.ToTable("OrganizationalAttitudeSampleSizeRows");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.OrganizationNodeCodeSnapshot).HasMaxLength(100).IsRequired();
+            e.Property(x => x.OrganizationNodeTitleSnapshot).HasMaxLength(300).IsRequired();
+            e.Property(x => x.P).HasPrecision(18, 10);
+            e.Property(x => x.Q).HasPrecision(18, 10);
+            e.Property(x => x.D).HasPrecision(18, 10);
+            e.Property(x => x.Z).HasPrecision(18, 10);
+            e.Property(x => x.Numerator).HasPrecision(18, 10);
+            e.Property(x => x.Denominator).HasPrecision(18, 10);
+            e.Property(x => x.CalculatedSampleSize).HasPrecision(18, 8);
+            e.HasIndex(x => new { x.PeriodId, x.OrganizationNodeId }).IsUnique();
+            e.HasOne(x => x.Period).WithMany(x => x.SampleSizeRows)
+                .HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<OrganizationalAttitudeQuestion>(e =>
         {
@@ -1003,11 +1022,15 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.EducationLevelSnapshot).HasMaxLength(100);
             e.Property(x => x.ServiceYearsAtPeriodStart).HasPrecision(9, 2);
             e.Property(x => x.OrganizationUnitSnapshot).HasMaxLength(500).IsRequired();
+            e.Property(x => x.SampleGroupTitleSnapshot).HasMaxLength(500).IsRequired();
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.PeriodId, x.EmployeeId }).IsUnique();
             e.HasIndex(x => new { x.PeriodId, x.SubmittedAtUtc });
+            e.HasIndex(x => new { x.PeriodId, x.SampleSizeRowId });
             e.HasOne(x => x.Period).WithMany(x => x.Responses)
                 .HasForeignKey(x => x.PeriodId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.SampleSizeRow).WithMany()
+                .HasForeignKey(x => x.SampleSizeRowId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId)
                 .OnDelete(DeleteBehavior.Restrict);
         });

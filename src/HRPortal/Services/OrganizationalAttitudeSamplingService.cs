@@ -34,12 +34,15 @@ public sealed class OrganizationalAttitudeSamplingService(HRPortalDbContext db)
             .GroupBy(x => x.ParentId!.Value)
             .ToDictionary(x => x.Key, x => x.Select(n => n.Id).ToList());
 
+        // Sample units include CEO-level managements and presidencies, plus
+        // management nodes directly beneath a deputy directorate.
         var roots = nodes
             .Where(node =>
-                (node.RankType == "مدیریت" || node.RankType == "ریاست") &&
                 node.ParentId.HasValue &&
                 byId.TryGetValue(node.ParentId.Value, out var parent) &&
-                parent.RankType == "مدیرعامل")
+                ((node.RankType == "ریاست" && parent.RankType == "مدیرعامل") ||
+                 (node.RankType == "مدیریت" &&
+                    (parent.RankType == "مدیرعامل" || parent.RankType == "معاونت"))))
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.Title)
             .ToList();

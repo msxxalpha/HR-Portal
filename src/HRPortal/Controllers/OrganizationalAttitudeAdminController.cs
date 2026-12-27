@@ -122,7 +122,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         }
 
         if (vm.SampleRows.Count == 0)
-            vm.ErrorMessage = "در ساختار سازمانی فعال، گره مدیریتی یا ریاستی مستقیمی زیر گره مدیرعامل یافت نشد؛ ابتدا ساختار سازمانی را بررسی و نهایی کنید.";
+            vm.ErrorMessage = "در ساختار سازمانی فعال، مدیریت یا ریاست واجد شرایطی یافت نشد. ریاست‌های زیرمجموعه مستقیم مدیرعامل و مدیریت‌های زیرمجموعه مستقیم مدیرعامل یا معاونت در جدول حجم نمونه لحاظ می‌شوند.";
 
         return View(vm);
     }

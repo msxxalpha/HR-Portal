@@ -212,7 +212,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                     ? TryDecimal(input.Numerator, out var suppliedNumerator) ? suppliedNumerator : throw new InvalidOperationException($"صورت کسر برای واحد «{unit.Title}» معتبر نیست.")
                     : z * z * p * q / (d * d);
 
-                if (numerator <= 0m || numerator > 1000000000m)
+                if (numerator <= 0m || numerator > 99999999m)
                     throw new InvalidOperationException($"صورت کسر برای واحد «{unit.Title}» باید بزرگ‌تر از صفر و در دامنه مجاز باشد.");
 
                 var denominator = input.PopulationN <= 0
@@ -221,12 +221,14 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                 var calculated = input.PopulationN <= 0 || denominator <= 0m
                     ? 0m
                     : numerator / denominator;
-                var required = (int)Math.Ceiling(calculated);
-                if (required > 1000000)
+                if (calculated > 1000000m)
                     throw new InvalidOperationException($"حجم نمونه واحد «{unit.Title}» بیش از حد مجاز است.");
+                var required = (int)Math.Ceiling(calculated);
 
                 totalCalculated += calculated;
                 totalRequired += required;
+                if (totalRequired > 1000000)
+                    throw new InvalidOperationException("حجم نمونه کل دوره از سقف یک میلیون نفر بیشتر شده است.");
                 calculatedRows.Add(new OrganizationalAttitudeSampleSizeRow
                 {
                     PeriodId = model.Id,

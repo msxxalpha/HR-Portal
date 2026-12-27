@@ -267,6 +267,9 @@ public class OrganizationalAttitudeController(
         OrganizationalAttitudeUnitPopulation employeeUnit)
     {
         var list = rows.ToList();
+        var byId = list.FirstOrDefault(x => x.OrganizationNodeId == employeeUnit.NodeId);
+        if (byId is not null) return byId;
+
         if (!string.IsNullOrWhiteSpace(employeeUnit.Code))
         {
             var byCode = list.FirstOrDefault(x =>
@@ -274,7 +277,7 @@ public class OrganizationalAttitudeController(
             if (byCode is not null) return byCode;
         }
 
-        return list.FirstOrDefault(x => x.OrganizationNodeId == employeeUnit.NodeId);
+        return null;
     }
 
     private static void CloseForSampleCompletion(OrganizationalAttitudePeriod period)

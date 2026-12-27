@@ -846,7 +846,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         quotaHeader.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
         quotaSheet.Range(1, 1, quotaLastRow, quotaHeaders.Length).Style.Alignment.Vertical =
             XLAlignmentVerticalValues.Center;
-        quotaSheet.Range(2, 2, quotaLastRow, 9).Style.NumberFormat.Format = "0.########";
+        if (sampleRows.Count > 0)
+            quotaSheet.Range(2, 2, quotaLastRow, 9).Style.NumberFormat.Format = "0.########";
         quotaSheet.Range(1, 1, quotaLastRow, quotaHeaders.Length).SetAutoFilter();
         quotaSheet.SheetView.FreezeRows(1);
         quotaSheet.Columns(1, quotaHeaders.Length).AdjustToContents();

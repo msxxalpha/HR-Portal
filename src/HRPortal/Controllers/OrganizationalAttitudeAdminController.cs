@@ -283,11 +283,37 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
             period.UpdatedAtUtc = DateTime.UtcNow;
 
             if (previousRows.Count > 0)
-                db.OrganizationalAttitudeSampleSizeRows.RemoveRange(previousRows);
-            foreach (var row in calculatedRows)
             {
-                row.Period = period;
-                db.OrganizationalAttitudeSampleSizeRows.Add(row);
+                var oldByNode = previousRows.ToDictionary(x => x.OrganizationNodeId);
+                foreach (var row in calculatedRows)
+                {
+                    if (!oldByNode.TryGetValue(row.OrganizationNodeId, out var saved))
+                        throw new InvalidOperationException("یکی از ردیف‌های ذخیره‌شده جدول حجم نمونه یافت نشد.");
+
+                    saved.OrganizationNodeCodeSnapshot = row.OrganizationNodeCodeSnapshot;
+                    saved.OrganizationNodeTitleSnapshot = row.OrganizationNodeTitleSnapshot;
+                    saved.SortOrder = row.SortOrder;
+                    saved.P = row.P;
+                    saved.Q = row.Q;
+                    saved.IsQOverridden = row.IsQOverridden;
+                    saved.PopulationN = row.PopulationN;
+                    saved.D = row.D;
+                    saved.Z = row.Z;
+                    saved.Numerator = row.Numerator;
+                    saved.IsNumeratorOverridden = row.IsNumeratorOverridden;
+                    saved.Denominator = row.Denominator;
+                    saved.CalculatedSampleSize = row.CalculatedSampleSize;
+                    saved.RequiredParticipants = row.RequiredParticipants;
+                    saved.UpdatedAtUtc = DateTime.UtcNow;
+                }
+            }
+            else
+            {
+                foreach (var row in calculatedRows)
+                {
+                    row.Period = period;
+                    db.OrganizationalAttitudeSampleSizeRows.Add(row);
+                }
             }
 
             await db.SaveChangesAsync();

@@ -28,7 +28,7 @@
         </form>
         <div class="oa-table-wrap">
             <table class="oa-admin-table oa-results-table">
-                <thead><tr><th>شرکت‌کننده</th><th>مشخصات جمعیت‌شناختی</th><th>واحد سازمانی</th><th>امتیاز کل</th><th>جزئیات پاسخ‌ها</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>شرکت‌کننده</th><th>مشخصات جمعیت‌شناختی</th><th>واحد سازمانی</th><th>واحد نمونه‌گیری</th><th>امتیاز کل</th><th>جزئیات پاسخ‌ها</th><th>عملیات</th></tr></thead>
                 <tbody>
                 @foreach (var response in Model)
                 {
@@ -37,6 +37,7 @@
                         <td><strong>@response.FullNameSnapshot</strong><small>شماره پرسنلی: @response.PersonnelNumberSnapshot</small></td>
                         <td>@response.GenderSnapshot<small>سن: @(response.AgeAtPeriodStart?.ToString() ?? "نامشخص") · سابقه: @(response.ServiceYearsAtPeriodStart?.ToString("N1") ?? "نامشخص") سال</small><small>تحصیلات: @(response.EducationLevelSnapshot ?? "ثبت‌نشده")</small></td>
                         <td>@response.OrganizationUnitSnapshot</td>
+                        <td><strong>@(string.IsNullOrWhiteSpace(response.SampleGroupTitleSnapshot) ? "نامشخص" : response.SampleGroupTitleSnapshot)</strong></td>
                         <td><strong class="oa-score-number">@response.TotalScore</strong><small>از @(response.Answers.Count * 5)</small></td>
                         <td>
                             <details class="oa-result-details">
@@ -61,7 +62,7 @@
                         </td>
                     </tr>
                 }
-                @if (Model.Count == 0) { <tr><td colspan="6" class="oa-muted-cell">برای دوره انتخاب‌شده هنوز پاسخی ثبت نشده است.</td></tr> }
+                @if (Model.Count == 0) { <tr><td colspan="7" class="oa-muted-cell">برای دوره انتخاب‌شده هنوز پاسخی ثبت نشده است.</td></tr> }
                 </tbody>
             </table>
         </div>
@@ -69,5 +70,5 @@
     </section>
 </div>
 <style>
-.oa-results-filter{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}.oa-results-filter .oa-field{min-width:300px;max-width:520px;flex:1}.oa-results-filter select{width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit}.oa-results-table{min-width:1120px}.oa-score-number{font-size:1.15rem;color:#1b4564}.oa-result-details summary{cursor:pointer;color:#2d6185;font-size:.78rem;font-weight:800}.oa-answer-group{margin-top:10px;padding:10px;border:1px solid #e6ecf1;border-radius:9px;background:#fafcfd}.oa-answer-group>strong{display:block;color:#264d6a;font-size:.78rem}.oa-answer-group>span{display:block;color:#66798c;font-size:.73rem;margin-top:3px}.oa-answer-group ul{list-style:none;padding:0;margin:8px 0 0}.oa-answer-group li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #edf1f4;font-size:.72rem}.oa-answer-group li span{line-height:1.8}.oa-answer-group li b{white-space:nowrap;color:#315b79}.oa-admin-note{margin-top:16px;color:#7c8996;font-size:.76rem;line-height:1.9}
+.oa-results-filter{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}.oa-results-filter .oa-field{min-width:300px;max-width:520px;flex:1}.oa-results-filter select{width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit}.oa-results-table{min-width:1260px}.oa-score-number{font-size:1.15rem;color:#1b4564}.oa-result-details summary{cursor:pointer;color:#2d6185;font-size:.78rem;font-weight:800}.oa-answer-group{margin-top:10px;padding:10px;border:1px solid #e6ecf1;border-radius:9px;background:#fafcfd}.oa-answer-group>strong{display:block;color:#264d6a;font-size:.78rem}.oa-answer-group>span{display:block;color:#66798c;font-size:.73rem;margin-top:3px}.oa-answer-group ul{list-style:none;padding:0;margin:8px 0 0}.oa-answer-group li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #edf1f4;font-size:.72rem}.oa-answer-group li span{line-height:1.8}.oa-answer-group li b{white-space:nowrap;color:#315b79}.oa-admin-note{margin-top:16px;color:#7c8996;font-size:.76rem;line-height:1.9}
 </style>

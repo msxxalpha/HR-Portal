@@ -10,7 +10,9 @@ using Microsoft.EntityFrameworkCore;
 namespace HRPortal.Controllers;
 
 [Authorize(Policy = "OrganizationalAttitude.Participate")]
-public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
+public class OrganizationalAttitudeController(
+    HRPortalDbContext db,
+    OrganizationalAttitudeSamplingService sampling) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Participate()
@@ -18,9 +20,12 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
         if (!TryGetEmployeeId(out var employeeId))
             return Forbid();
 
-        var employeeExists = await db.Employees.AsNoTracking()
-            .AnyAsync(x => x.Id == employeeId && x.Status == "فعال");
-        if (!employeeExists) return Forbid();
+        var employee = await db.Employees.AsNoTracking()
+            .Include(x => x.OrganizationUnit)
+            .Include(x => x.OrganizationDepartment)
+            .Include(x => x.OrganizationSection)
+            .FirstOrDefaultAsync(x => x.Id == employeeId && x.Status == "فعال");
+        if (employee is null) return Forbid();
 
         var today = MonthlyPerformanceService.NowIran().Date;
         var periods = await db.OrganizationalAttitudePeriods.AsNoTracking()
@@ -29,32 +34,79 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
             .OrderBy(x => x.ResponseEndDate)
             .ToListAsync();
 
-        var periodIds = periods.Select(x => x.Id).ToArray();
-        var counts = await db.OrganizationalAttitudeResponses.AsNoTracking()
-            .Where(x => periodIds.Contains(x.PeriodId))
-            .GroupBy(x => x.PeriodId)
-            .Select(x => new { PeriodId = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.PeriodId, x => x.Count);
-        var submittedIds = (await db.OrganizationalAttitudeResponses.AsNoTracking()
-            .Where(x => x.EmployeeId == employeeId && periodIds.Contains(x.PeriodId))
-            .Select(x => x.PeriodId).ToListAsync()).ToHashSet();
+        var vm = new OrganizationalAttitudeParticipationVm();
+        var activeUnits = await sampling.GetEligibleUnitsAsync();
+        var employeeUnit = OrganizationalAttitudeSamplingService.ResolveEmployeeUnit(employee, activeUnits);
+        vm.CurrentUnitTitle = employeeUnit?.Title ?? "";
 
-        var vm = new OrganizationalAttitudeParticipationVm
+        if (periods.Count > 0 && employeeUnit is null)
         {
-            Periods = periods
-                .Where(x => counts.GetValueOrDefault(x.Id) < x.SampleSize && !submittedIds.Contains(x.Id))
-                .Select(x => new OrganizationalAttitudePeriodOptionVm
+            vm.AlreadySubmittedMessage =
+                "برای شما در ساختار سازمانی فعال، واحد نمونه‌گیری معتبر شناسایی نشد؛ انتساب سازمانی خود را با واحد منابع انسانی بررسی کنید.";
+        }
+        else if (periods.Count > 0)
+        {
+            var periodIds = periods.Select(x => x.Id).ToArray();
+            var sampleRows = await db.OrganizationalAttitudeSampleSizeRows.AsNoTracking()
+                .Where(x => periodIds.Contains(x.PeriodId))
+                .ToListAsync();
+
+            var responseRows = await db.OrganizationalAttitudeResponses.AsNoTracking()
+                .Where(x => periodIds.Contains(x.PeriodId))
+                .Select(x => new { x.PeriodId, x.SampleSizeRowId })
+                .ToListAsync();
+            var totalCounts = responseRows.GroupBy(x => x.PeriodId)
+                .ToDictionary(x => x.Key, x => x.Count());
+            var rowCounts = responseRows.GroupBy(x => (x.PeriodId, x.SampleSizeRowId))
+                .ToDictionary(x => x.Key, x => x.Count());
+            var submittedIds = (await db.OrganizationalAttitudeResponses.AsNoTracking()
+                .Where(x => x.EmployeeId == employeeId && periodIds.Contains(x.PeriodId))
+                .Select(x => x.PeriodId)
+                .ToListAsync()).ToHashSet();
+
+            var quotaReached = false;
+            var missingQuota = false;
+            foreach (var period in periods)
+            {
+                if (submittedIds.Contains(period.Id))
+                    continue;
+
+                var row = FindEmployeeSampleRow(sampleRows.Where(x => x.PeriodId == period.Id), employeeUnit!);
+                if (row is null)
                 {
-                    Id = x.Id,
-                    Title = x.Title,
-                    DateRange = $"{PersianDateService.Format(x.PeriodStartDate)} تا {PersianDateService.Format(x.PeriodEndDate)}",
-                    ResponseCount = counts.GetValueOrDefault(x.Id),
-                    SampleSize = x.SampleSize
-                }).ToList(),
-            AlreadySubmittedMessage = submittedIds.Count > 0
-                ? "برای یک یا چند دوره فعال، قبلاً پاسخ نهایی شما ثبت شده است و امکان ثبت مجدد وجود ندارد."
-                : null
-        };
+                    missingQuota = true;
+                    continue;
+                }
+
+                var totalCount = totalCounts.GetValueOrDefault(period.Id);
+                var unitCount = rowCounts.GetValueOrDefault((period.Id, (int?)row.Id));
+                if (totalCount >= period.SampleSize || unitCount >= row.RequiredParticipants)
+                {
+                    quotaReached = true;
+                    continue;
+                }
+
+                vm.Periods.Add(new OrganizationalAttitudePeriodOptionVm
+                {
+                    Id = period.Id,
+                    Title = period.Title,
+                    DateRange = $"{PersianDateService.Format(period.PeriodStartDate)} تا {PersianDateService.Format(period.PeriodEndDate)}",
+                    ResponseCount = totalCount,
+                    SampleSize = period.SampleSize,
+                    UnitTitle = row.OrganizationNodeTitleSnapshot,
+                    UnitResponseCount = unitCount,
+                    UnitSampleSize = row.RequiredParticipants,
+                    UnitRemaining = Math.Max(0, row.RequiredParticipants - unitCount)
+                });
+            }
+
+            if (submittedIds.Count > 0)
+                vm.AlreadySubmittedMessage = "برای یک یا چند دوره فعال، قبلاً پاسخ نهایی شما ثبت شده است و امکان ثبت مجدد وجود ندارد.";
+            else if (vm.Periods.Count == 0 && quotaReached)
+                vm.AlreadySubmittedMessage = $"سهمیه مشارکت واحد «{employeeUnit!.Title}» برای دوره‌های فعال تکمیل شده است؛ امکان ثبت پاسخ جدید در این دوره‌ها وجود ندارد.";
+            else if (vm.Periods.Count == 0 && missingQuota)
+                vm.AlreadySubmittedMessage = "برای واحد سازمانی شما در بعضی دوره‌ها ردیف سهمیه‌ای وجود ندارد؛ مدیر ماژول باید جدول حجم نمونه دوره را بررسی کند.";
+        }
 
         var questions = await db.OrganizationalAttitudeQuestions.AsNoTracking()
             .Where(x => x.IsActive)
@@ -111,15 +163,29 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
                 .CountAsync(x => x.PeriodId == periodId);
             if (responseCount >= period.SampleSize)
             {
-                period.IsEnabled = false;
-                period.ClosedReason = "تکمیل حجم نمونه";
-                period.ClosedAtUtc = DateTime.UtcNow;
-                period.UpdatedAtUtc = DateTime.UtcNow;
+                CloseForSampleCompletion(period);
                 await db.SaveChangesAsync();
                 await transaction.CommitAsync();
-                TempData["Error"] = "حد نصاب شرکت‌کنندگان تکمیل شده و دوره به‌صورت خودکار بسته شده است.";
+                TempData["Error"] = "حجم نمونه کل دوره تکمیل شده و دوره به‌صورت خودکار نهایی شده است.";
                 return RedirectToAction(nameof(Participate));
             }
+
+            var activeUnits = await sampling.GetEligibleUnitsAsync();
+            var employeeUnit = OrganizationalAttitudeSamplingService.ResolveEmployeeUnit(employee, activeUnits);
+            if (employeeUnit is null)
+                throw new InvalidOperationException("واحد نمونه‌گیری سازمانی شما قابل شناسایی نیست؛ انتساب سازمانی را بررسی کنید.");
+
+            var sampleRows = await db.OrganizationalAttitudeSampleSizeRows
+                .Where(x => x.PeriodId == periodId)
+                .ToListAsync();
+            var sampleRow = FindEmployeeSampleRow(sampleRows, employeeUnit);
+            if (sampleRow is null)
+                throw new InvalidOperationException($"برای واحد «{employeeUnit.Title}» در جدول حجم نمونه این دوره سهمیه‌ای تعریف نشده است.");
+
+            var unitResponseCount = await db.OrganizationalAttitudeResponses
+                .CountAsync(x => x.PeriodId == periodId && x.SampleSizeRowId == sampleRow.Id);
+            if (sampleRow.RequiredParticipants <= 0 || unitResponseCount >= sampleRow.RequiredParticipants)
+                throw new InvalidOperationException($"سهمیه مشارکت واحد «{sampleRow.OrganizationNodeTitleSnapshot}» تکمیل شده است و ثبت پاسخ جدید برای کارکنان این واحد امکان‌پذیر نیست.");
 
             var questions = await db.OrganizationalAttitudeQuestions.AsNoTracking()
                 .Where(x => x.IsActive)
@@ -154,6 +220,9 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
             {
                 PeriodId = period.Id,
                 EmployeeId = employee.Id,
+                SampleSizeRowId = sampleRow.Id,
+                SampleGroupNodeId = sampleRow.OrganizationNodeId,
+                SampleGroupTitleSnapshot = sampleRow.OrganizationNodeTitleSnapshot,
                 PersonnelNumberSnapshot = employee.PersonnelNumber,
                 FullNameSnapshot = $"{employee.FirstName} {employee.LastName}".Trim(),
                 GenderSnapshot = employee.Gender,
@@ -171,10 +240,7 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
 
             if (responseCount + 1 >= period.SampleSize)
             {
-                period.IsEnabled = false;
-                period.ClosedReason = "تکمیل حجم نمونه";
-                period.ClosedAtUtc = DateTime.UtcNow;
-                period.UpdatedAtUtc = DateTime.UtcNow;
+                CloseForSampleCompletion(period);
                 await db.SaveChangesAsync();
             }
 
@@ -191,9 +257,32 @@ public class OrganizationalAttitudeController(HRPortalDbContext db) : Controller
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync();
-            TempData["Error"] = "ثبت پاسخ انجام نشد. ممکن است پاسخ این دوره قبلاً ثبت شده یا اطلاعات هم‌زمان تغییر کرده باشد.";
+            TempData["Error"] = "ثبت پاسخ انجام نشد. ممکن است سهمیه واحد یا ثبت پاسخ کارمند به‌صورت هم‌زمان تکمیل شده باشد.";
             return RedirectToAction(nameof(Participate));
         }
+    }
+
+    private static OrganizationalAttitudeSampleSizeRow? FindEmployeeSampleRow(
+        IEnumerable<OrganizationalAttitudeSampleSizeRow> rows,
+        OrganizationalAttitudeUnitPopulation employeeUnit)
+    {
+        var list = rows.ToList();
+        if (!string.IsNullOrWhiteSpace(employeeUnit.Code))
+        {
+            var byCode = list.FirstOrDefault(x =>
+                string.Equals(x.OrganizationNodeCodeSnapshot, employeeUnit.Code, StringComparison.OrdinalIgnoreCase));
+            if (byCode is not null) return byCode;
+        }
+
+        return list.FirstOrDefault(x => x.OrganizationNodeId == employeeUnit.NodeId);
+    }
+
+    private static void CloseForSampleCompletion(OrganizationalAttitudePeriod period)
+    {
+        period.IsEnabled = false;
+        period.ClosedReason = "تکمیل حجم نمونه";
+        period.ClosedAtUtc = DateTime.UtcNow;
+        period.UpdatedAtUtc = DateTime.UtcNow;
     }
 
     private bool TryGetEmployeeId(out int employeeId) =>

@@ -18,6 +18,7 @@
     @if (TempData["Success"] is string success) { <div class="oa-alert success">@success</div> }
     @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
     @if (!string.IsNullOrWhiteSpace(Model.AlreadySubmittedMessage)) { <div class="oa-alert info">@Model.AlreadySubmittedMessage</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.CurrentUnitTitle)) { <div class="oa-alert info">واحد نمونه‌گیری شما: <strong>@Model.CurrentUnitTitle</strong>. امکان شرکت شما براساس سهمیه همین واحد کنترل می‌شود.</div> }
 
     @if (Model.Periods.Count == 0)
     {
@@ -55,7 +56,7 @@
                         <option value="">انتخاب دوره...</option>
                         @foreach (var period in Model.Periods)
                         {
-                            <option value="@period.Id">@period.Title · @period.DateRange · @period.ResponseCount از @period.SampleSize نفر</option>
+                            <option value="@period.Id">@period.Title · @period.DateRange · کل دوره: @period.ResponseCount از @period.SampleSize · سهمیه @period.UnitTitle: @period.UnitResponseCount از @period.UnitSampleSize نفر</option>
                         }
                     </select>
                 </label>

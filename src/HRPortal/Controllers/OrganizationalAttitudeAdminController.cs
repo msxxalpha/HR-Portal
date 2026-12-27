@@ -640,6 +640,13 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
             .Include(x => x.Answers)
             .OrderBy(x => x.FullNameSnapshot)
             .ToListAsync();
+        var sampleRows = await db.OrganizationalAttitudeSampleSizeRows.AsNoTracking()
+            .Where(x => x.PeriodId == periodId)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.OrganizationNodeTitleSnapshot)
+            .ToListAsync();
+        var quotaCounts = responses.Where(x => x.SampleSizeRowId.HasValue)
+            .GroupBy(x => x.SampleSizeRowId!.Value)
+            .ToDictionary(x => x.Key, x => x.Count());
         var bank = await db.OrganizationalAttitudeQuestions.AsNoTracking()
             .OrderBy(x => x.Type).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
             .ToListAsync();
@@ -673,7 +680,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         var demographics = new[]
         {
             "سن", "جنسیت", "تحصیلات", "سابقه کار (سال)",
-            "واحد سازمانی", "شماره پرسنلی", "نام و نام خانوادگی"
+            "واحد سازمانی", "واحد نمونه‌گیری", "شماره پرسنلی", "نام و نام خانوادگی"
         };
         for (var c = 0; c < demographics.Length; c++)
         {
@@ -719,8 +726,9 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
             if (response.ServiceYearsAtPeriodStart.HasValue)
                 ws.Cell(row, 4).Value = response.ServiceYearsAtPeriodStart.Value;
             ws.Cell(row, 5).Value = response.OrganizationUnitSnapshot;
-            ws.Cell(row, 6).Value = response.PersonnelNumberSnapshot;
-            ws.Cell(row, 7).Value = response.FullNameSnapshot;
+            ws.Cell(row, 6).Value = response.SampleGroupTitleSnapshot;
+            ws.Cell(row, 7).Value = response.PersonnelNumberSnapshot;
+            ws.Cell(row, 8).Value = response.FullNameSnapshot;
 
             var answerByKey = response.Answers.ToDictionary(
                 x => new ExportQuestion(x.QuestionId, x.QuestionCodeSnapshot,
@@ -792,12 +800,55 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         ws.Row(1).Height = 28;
         ws.Row(2).Height = 105;
         ws.SheetView.FreezeRows(2);
-        ws.SheetView.FreezeColumns(7);
+        ws.SheetView.FreezeColumns(8);
         ws.Columns(1, totalColumn).AdjustToContents();
         ws.Column(1).Width = Math.Min(14, Math.Max(10, ws.Column(1).Width));
         ws.Column(3).Width = Math.Min(22, Math.Max(14, ws.Column(3).Width));
-        for (var c = 8; c <= totalColumn; c++)
+        for (var c = 9; c <= totalColumn; c++)
             ws.Column(c).Width = Math.Min(42, Math.Max(12, ws.Column(c).Width));
+
+        var quotaSheet = workbook.Worksheets.Add("حجم نمونه");
+        quotaSheet.RightToLeft = true;
+        var quotaHeaders = new[]
+        {
+            "واحد سازمانی", "p", "q", "N (جامعه آماری)", "d", "z",
+            "صورت کسر", "مخرج کسر", "تعداد نمونه محاسباتی", "سهمیه صحیح", "تعداد مشارکت", "باقی‌مانده"
+        };
+        for (var c = 0; c < quotaHeaders.Length; c++)
+            quotaSheet.Cell(1, c + 1).Value = quotaHeaders[c];
+
+        for (var r = 0; r < sampleRows.Count; r++)
+        {
+            var sample = sampleRows[r];
+            var row = r + 2;
+            var count = quotaCounts.GetValueOrDefault(sample.Id);
+            quotaSheet.Cell(row, 1).Value = sample.OrganizationNodeTitleSnapshot;
+            quotaSheet.Cell(row, 2).Value = sample.P;
+            quotaSheet.Cell(row, 3).Value = sample.Q;
+            quotaSheet.Cell(row, 4).Value = sample.PopulationN;
+            quotaSheet.Cell(row, 5).Value = sample.D;
+            quotaSheet.Cell(row, 6).Value = sample.Z;
+            quotaSheet.Cell(row, 7).Value = sample.Numerator;
+            quotaSheet.Cell(row, 8).Value = sample.Denominator;
+            quotaSheet.Cell(row, 9).Value = sample.CalculatedSampleSize;
+            quotaSheet.Cell(row, 10).Value = sample.RequiredParticipants;
+            quotaSheet.Cell(row, 11).Value = count;
+            quotaSheet.Cell(row, 12).Value = Math.Max(0, sample.RequiredParticipants - count);
+        }
+
+        var quotaLastRow = Math.Max(1, sampleRows.Count + 1);
+        var quotaHeader = quotaSheet.Range(1, 1, 1, quotaHeaders.Length);
+        quotaHeader.Style.Fill.BackgroundColor = XLColor.FromHtml("#183650");
+        quotaHeader.Style.Font.FontColor = XLColor.White;
+        quotaHeader.Style.Font.Bold = true;
+        quotaHeader.Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
+        quotaSheet.Range(1, 1, quotaLastRow, quotaHeaders.Length).Style.Alignment.Vertical =
+            XLAlignmentVerticalValues.Center;
+        quotaSheet.Range(2, 2, quotaLastRow, 9).Style.NumberFormat.Format = "0.########";
+        quotaSheet.Range(1, 1, quotaLastRow, quotaHeaders.Length).SetAutoFilter();
+        quotaSheet.SheetView.FreezeRows(1);
+        quotaSheet.Columns(1, quotaHeaders.Length).AdjustToContents();
+        quotaSheet.Column(1).Width = Math.Min(42, Math.Max(22, quotaSheet.Column(1).Width));
 
         var summary = workbook.Worksheets.Add("شناسنامه دوره");
         summary.RightToLeft = true;
@@ -813,9 +864,15 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         summary.Cell(5, 2).Value = responses.Count;
         summary.Cell(6, 1).Value = "تعداد پرسش‌های فعال در بانک";
         summary.Cell(6, 2).Value = bank.Count(x => x.IsActive);
+        summary.Cell(7, 1).Value = "حجم نمونه محاسباتی";
+        summary.Cell(7, 2).Value = period.SampleSizeCalculated;
+        summary.Cell(8, 1).Value = "سهمیه صحیح نهایی";
+        summary.Cell(8, 2).Value = period.SampleSize;
+        summary.Cell(9, 1).Value = "تعداد واحدهای دارای سهمیه";
+        summary.Cell(9, 2).Value = sampleRows.Count;
         summary.Column(1).Width = 28;
         summary.Column(2).Width = 55;
-        summary.Range(1, 1, 6, 1).Style.Font.Bold = true;
+        summary.Range(1, 1, 9, 1).Style.Font.Bold = true;
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);

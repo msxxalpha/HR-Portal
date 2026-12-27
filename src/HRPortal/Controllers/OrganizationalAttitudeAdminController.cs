@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using System.Globalization;
 using HRPortal.Data;
 using HRPortal.Models;
 using HRPortal.Services;
@@ -9,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace HRPortal.Controllers;
 
 [Authorize(Policy = "OrganizationalAttitude.Manage")]
-public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditService audit) : Controller
+public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditService audit, OrganizationalAttitudeSamplingService sampling) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Periods(int? editId)
+    public async Task<IActionResult> Periods()
     {
         var periods = await db.OrganizationalAttitudePeriods.AsNoTracking()
             .OrderByDescending(x => x.PeriodStartDate).ThenByDescending(x => x.Id).ToListAsync();
@@ -25,100 +26,284 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
 
         var vm = new OrganizationalAttitudePeriodsVm
         {
-            Rows = periods.Select(x => new OrganizationalAttitudePeriodRowVm
+            Rows = periods.Select(period => new OrganizationalAttitudePeriodRowVm
             {
-                Period = x,
-                ResponseCount = counts.GetValueOrDefault(x.Id),
-                State = State(x, counts.GetValueOrDefault(x.Id), MonthlyPerformanceService.NowIran().Date)
-            }).ToList(),
-            Editing = editId.HasValue
-                ? periods.FirstOrDefault(x => x.Id == editId.Value && !x.IsDeleted)
-                : null
+                Period = period,
+                ResponseCount = counts.GetValueOrDefault(period.Id),
+                State = State(period, counts.GetValueOrDefault(period.Id), MonthlyPerformanceService.NowIran().Date)
+            }).ToList()
         };
         return View(vm);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> Wizard(int? id)
+    {
+        var vm = new OrganizationalAttitudePeriodWizardVm();
+        if (id.HasValue && id.Value > 0)
+        {
+            var period = await db.OrganizationalAttitudePeriods.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == id.Value && !x.IsDeleted);
+            if (period is null) return NotFound();
+
+            var responseCount = await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == period.Id);
+            if (responseCount > 0)
+            {
+                TempData["Error"] = "پس از ثبت اولین پاسخ، پارامترها و ردیف‌های حجم نمونه برای حفظ یکپارچگی سهمیه‌ها قابل تغییر نیستند.";
+                return RedirectToAction(nameof(Periods));
+            }
+
+            vm.Id = period.Id;
+            vm.Code = period.Code;
+            vm.Title = period.Title;
+            vm.PeriodStartJalali = PersianDateService.Format(period.PeriodStartDate);
+            vm.PeriodEndJalali = PersianDateService.Format(period.PeriodEndDate);
+            vm.ResponseStartJalali = PersianDateService.Format(period.ResponseStartDate);
+            vm.ResponseEndJalali = PersianDateService.Format(period.ResponseEndDate);
+            vm.IsEnabled = period.IsEnabled;
+            vm.Description = period.Description;
+
+            var savedRows = await db.OrganizationalAttitudeSampleSizeRows.AsNoTracking()
+                .Where(x => x.PeriodId == period.Id)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.OrganizationNodeTitleSnapshot)
+                .ToListAsync();
+            if (savedRows.Count > 0)
+            {
+                vm.SampleRows = savedRows.Select(row => new OrganizationalAttitudeSampleSizeInputVm
+                {
+                    OrganizationNodeId = row.OrganizationNodeId,
+                    OrganizationNodeCode = row.OrganizationNodeCodeSnapshot,
+                    OrganizationNodeTitle = row.OrganizationNodeTitleSnapshot,
+                    SortOrder = row.SortOrder,
+                    P = DecimalText(row.P),
+                    Q = DecimalText(row.Q),
+                    PopulationN = row.PopulationN,
+                    D = DecimalText(row.D),
+                    Z = DecimalText(row.Z),
+                    Numerator = DecimalText(row.Numerator),
+                    IsQOverridden = true,
+                    IsNumeratorOverridden = true,
+                    Denominator = row.Denominator,
+                    CalculatedSampleSize = row.CalculatedSampleSize,
+                    RequiredParticipants = row.RequiredParticipants
+                }).ToList();
+            }
+        }
+
+        if (vm.SampleRows.Count == 0)
+        {
+            var units = await sampling.GetEligibleUnitsAsync();
+            vm.SampleRows = units.Select(unit =>
+            {
+                const decimal p = 0.5m;
+                const decimal q = 0.5m;
+                const decimal d = 0.1m;
+                const decimal z = 1.96m;
+                var numerator = z * z * p * q / (d * d);
+                var denominator = unit.Population <= 0 ? 0m : 1m + (1m / unit.Population) * (numerator - 1m);
+                var calculated = denominator <= 0 ? 0m : numerator / denominator;
+                return new OrganizationalAttitudeSampleSizeInputVm
+                {
+                    OrganizationNodeId = unit.NodeId,
+                    OrganizationNodeCode = unit.Code,
+                    OrganizationNodeTitle = unit.Title,
+                    SortOrder = unit.SortOrder,
+                    P = DecimalText(p),
+                    Q = DecimalText(q),
+                    PopulationN = unit.Population,
+                    D = DecimalText(d),
+                    Z = DecimalText(z),
+                    Numerator = DecimalText(numerator),
+                    Denominator = denominator,
+                    CalculatedSampleSize = calculated,
+                    RequiredParticipants = (int)Math.Ceiling(calculated)
+                };
+            }).ToList();
+        }
+
+        if (vm.SampleRows.Count == 0)
+            vm.ErrorMessage = "در ساختار سازمانی فعال، گره مدیریتی یا ریاستی مستقیمی زیر گره مدیرعامل یافت نشد؛ ابتدا ساختار سازمانی را بررسی و نهایی کنید.";
+
+        return View(vm);
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> SavePeriod(
-        int id, string? code, string title,
-        string periodStartJalali, string periodEndJalali,
-        string responseStartJalali, string responseEndJalali,
-        int sampleSize, bool isEnabled, string? description)
+    public async Task<IActionResult> SaveWizard([FromForm] OrganizationalAttitudePeriodWizardVm model)
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(title))
-                throw new InvalidOperationException("عنوان دوره الزامی است.");
-            if (!TryDate(periodStartJalali, out var periodStart) ||
-                !TryDate(periodEndJalali, out var periodEnd) ||
-                !TryDate(responseStartJalali, out var responseStart) ||
-                !TryDate(responseEndJalali, out var responseEnd))
+            if (!model.ConfirmFinal)
+                throw new InvalidOperationException("برای ذخیره دوره باید مرحله پیش‌نمایش را مشاهده و تأیید نهایی کنید.");
+            if (string.IsNullOrWhiteSpace(model.Title) || model.Title.Trim().Length > 200)
+                throw new InvalidOperationException("عنوان دوره الزامی است و حداکثر باید ۲۰۰ نویسه باشد.");
+            if ((model.Description?.Length ?? 0) > 2000)
+                throw new InvalidOperationException("طول توضیحات نباید از ۲۰۰۰ نویسه بیشتر باشد.");
+            if (!TryDate(model.PeriodStartJalali, out var periodStart) ||
+                !TryDate(model.PeriodEndJalali, out var periodEnd) ||
+                !TryDate(model.ResponseStartJalali, out var responseStart) ||
+                !TryDate(model.ResponseEndJalali, out var responseEnd))
                 throw new InvalidOperationException("همه تاریخ‌ها را با تقویم شمسی و به‌صورت معتبر وارد کنید.");
             if (periodStart > periodEnd)
                 throw new InvalidOperationException("تاریخ شروع دوره نمی‌تواند بعد از تاریخ پایان آن باشد.");
             if (responseStart > responseEnd)
                 throw new InvalidOperationException("تاریخ شروع ثبت پاسخ نمی‌تواند بعد از تاریخ پایان آن باشد.");
-            if (sampleSize < 1 || sampleSize > 1000000)
-                throw new InvalidOperationException("حجم نمونه باید عددی بزرگ‌تر از صفر باشد.");
-            if (title.Trim().Length > 200 || (description?.Length ?? 0) > 2000)
-                throw new InvalidOperationException("طول عنوان یا توضیحات بیش از حد مجاز است.");
+            if (model.SampleRows is null || model.SampleRows.Count == 0)
+                throw new InvalidOperationException("جدول حجم نمونه خالی است؛ ساختار سازمانی فعال را بررسی کنید.");
 
-            OrganizationalAttitudePeriod period;
-            if (id == 0)
+            OrganizationalAttitudePeriod? period = null;
+            List<OrganizationalAttitudeSampleSizeRow> previousRows = [];
+            List<OrganizationalAttitudeUnitPopulation> activeUnits = [];
+
+            if (model.Id > 0)
+            {
+                period = await db.OrganizationalAttitudePeriods
+                    .FirstOrDefaultAsync(x => x.Id == model.Id && !x.IsDeleted)
+                    ?? throw new InvalidOperationException("دوره موردنظر یافت نشد.");
+                if (await db.OrganizationalAttitudeResponses.AnyAsync(x => x.PeriodId == period.Id))
+                    throw new InvalidOperationException("این دوره دارای پاسخ ثبت‌شده است و پارامترهای حجم نمونه آن قابل تغییر نیست.");
+
+                previousRows = await db.OrganizationalAttitudeSampleSizeRows
+                    .Where(x => x.PeriodId == period.Id)
+                    .OrderBy(x => x.SortOrder).ThenBy(x => x.OrganizationNodeTitleSnapshot)
+                    .ToListAsync();
+            }
+
+            var expected = new List<(int NodeId, string Code, string Title, int SortOrder)>();
+            if (previousRows.Count > 0)
+            {
+                expected.AddRange(previousRows.Select(x =>
+                    (x.OrganizationNodeId, x.OrganizationNodeCodeSnapshot, x.OrganizationNodeTitleSnapshot, x.SortOrder)));
+            }
+            else
+            {
+                activeUnits = await sampling.GetEligibleUnitsAsync();
+                expected.AddRange(activeUnits.Select(x => (x.NodeId, x.Code, x.Title, x.SortOrder)));
+            }
+
+            if (expected.Count == 0)
+                throw new InvalidOperationException("برای محاسبه حجم نمونه، واحد مدیریتی یا ریاستی واجد شرایطی در ساختار فعال وجود ندارد.");
+
+            var posted = model.SampleRows.ToDictionary(x => x.OrganizationNodeId);
+            if (posted.Count != expected.Count || expected.Any(x => !posted.ContainsKey(x.NodeId)))
+                throw new InvalidOperationException("ساختار ردیف‌های جدول حجم نمونه با ساختار فعال زمان تعریف دوره مطابقت ندارد؛ صفحه را دوباره بارگذاری کنید.");
+
+            var calculatedRows = new List<OrganizationalAttitudeSampleSizeRow>();
+            decimal totalCalculated = 0m;
+            var totalRequired = 0;
+
+            foreach (var unit in expected)
+            {
+                var input = posted[unit.NodeId];
+                if (!TryDecimal(input.P, out var p) ||
+                    !TryDecimal(input.D, out var d) ||
+                    !TryDecimal(input.Z, out var z))
+                    throw new InvalidOperationException($"مقادیر p، d یا z برای واحد «{unit.Title}» معتبر نیست.");
+
+                var q = input.IsQOverridden
+                    ? TryDecimal(input.Q, out var suppliedQ) ? suppliedQ : throw new InvalidOperationException($"مقدار q برای واحد «{unit.Title}» معتبر نیست.")
+                    : 1m - p;
+
+                if (p <= 0m || p > 1m || q <= 0m || q > 1m || d <= 0m || z <= 0m)
+                    throw new InvalidOperationException($"مقادیر p، q، d و z برای واحد «{unit.Title}» باید مثبت و در دامنه معتبر باشند.");
+                if (input.PopulationN < 0 || input.PopulationN > 10000000)
+                    throw new InvalidOperationException($"مقدار N برای واحد «{unit.Title}» نامعتبر است.");
+
+                var numerator = input.IsNumeratorOverridden
+                    ? TryDecimal(input.Numerator, out var suppliedNumerator) ? suppliedNumerator : throw new InvalidOperationException($"صورت کسر برای واحد «{unit.Title}» معتبر نیست.")
+                    : z * z * p * q / (d * d);
+
+                if (numerator <= 0m || numerator > 1000000000m)
+                    throw new InvalidOperationException($"صورت کسر برای واحد «{unit.Title}» باید بزرگ‌تر از صفر و در دامنه مجاز باشد.");
+
+                var denominator = input.PopulationN <= 0
+                    ? 0m
+                    : 1m + (1m / input.PopulationN) * (numerator - 1m);
+                var calculated = input.PopulationN <= 0 || denominator <= 0m
+                    ? 0m
+                    : numerator / denominator;
+                var required = (int)Math.Ceiling(calculated);
+                if (required > 1000000)
+                    throw new InvalidOperationException($"حجم نمونه واحد «{unit.Title}» بیش از حد مجاز است.");
+
+                totalCalculated += calculated;
+                totalRequired += required;
+                calculatedRows.Add(new OrganizationalAttitudeSampleSizeRow
+                {
+                    PeriodId = model.Id,
+                    OrganizationNodeId = unit.NodeId,
+                    OrganizationNodeCodeSnapshot = unit.Code ?? "",
+                    OrganizationNodeTitleSnapshot = unit.Title,
+                    SortOrder = unit.SortOrder,
+                    P = p,
+                    Q = q,
+                    PopulationN = input.PopulationN,
+                    D = d,
+                    Z = z,
+                    Numerator = numerator,
+                    Denominator = denominator,
+                    CalculatedSampleSize = calculated,
+                    RequiredParticipants = required,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    UpdatedAtUtc = DateTime.UtcNow
+                });
+            }
+
+            if (totalRequired < 1)
+                throw new InvalidOperationException("حجم نمونه کل صفر محاسبه شده است؛ تعداد نفرات N و پارامترهای جدول را بررسی کنید.");
+
+            if (period is null)
             {
                 period = new OrganizationalAttitudePeriod
                 {
-                    Code = string.IsNullOrWhiteSpace(code)
-                        ? "OAS-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")
-                        : code.Trim(),
+                    Code = string.IsNullOrWhiteSpace(model.Code)
+                        ? "OAS-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff", CultureInfo.InvariantCulture)
+                        : model.Code.Trim(),
                     CreatedAtUtc = DateTime.UtcNow
                 };
                 db.OrganizationalAttitudePeriods.Add(period);
             }
-            else
+            else if (!string.IsNullOrWhiteSpace(model.Code))
             {
-                period = await db.OrganizationalAttitudePeriods
-                    .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted)
-                    ?? throw new InvalidOperationException("دوره موردنظر یافت نشد.");
-                if (!string.IsNullOrWhiteSpace(code)) period.Code = code.Trim();
+                period.Code = model.Code.Trim();
             }
 
-            period.Title = title.Trim();
+            period.Title = model.Title.Trim();
             period.PeriodStartDate = periodStart;
             period.PeriodEndDate = periodEnd;
             period.ResponseStartDate = responseStart;
             period.ResponseEndDate = responseEnd;
-            period.SampleSize = sampleSize;
-            period.Description = description?.Trim();
-            var responseCount = id == 0 ? 0 : await db.OrganizationalAttitudeResponses.CountAsync(x => x.PeriodId == id);
-            period.IsEnabled = isEnabled && responseCount < sampleSize;
-            if (period.IsEnabled)
-            {
-                period.ClosedReason = null;
-                period.ClosedAtUtc = null;
-            }
-            else if (responseCount >= sampleSize)
-            {
-                period.ClosedReason = "تکمیل حجم نمونه";
-                period.ClosedAtUtc ??= DateTime.UtcNow;
-            }
-            else
-            {
-                period.ClosedReason = "غیرفعال توسط مدیر";
-                period.ClosedAtUtc = DateTime.UtcNow;
-            }
+            period.SampleSizeCalculated = totalCalculated;
+            period.SampleSize = totalRequired;
+            period.Description = model.Description?.Trim();
+            period.IsEnabled = model.IsEnabled;
+            period.ClosedReason = model.IsEnabled ? null : "غیرفعال توسط مدیر";
+            period.ClosedAtUtc = model.IsEnabled ? null : DateTime.UtcNow;
             period.UpdatedAtUtc = DateTime.UtcNow;
 
+            if (previousRows.Count > 0)
+                db.OrganizationalAttitudeSampleSizeRows.RemoveRange(previousRows);
+            foreach (var row in calculatedRows)
+                db.OrganizationalAttitudeSampleSizeRows.Add(row);
+
             await db.SaveChangesAsync();
-            TempData["Success"] = id == 0 ? "دوره نگرش‌سنجی ایجاد شد." : "اطلاعات دوره با موفقیت به‌روزرسانی شد.";
+            await audit.WriteAsync(
+                model.Id == 0 ? "تعریف دوره نگرش‌سنجی" : "ویرایش دوره نگرش‌سنجی",
+                nameof(OrganizationalAttitudePeriod),
+                period.Id.ToString(),
+                $"عنوان: {period.Title} | حجم نمونه محاسباتی: {totalCalculated:0.####} | حد مشارکت: {totalRequired} | تعداد واحدها: {calculatedRows.Count}");
+
+            TempData["Success"] = model.Id == 0
+                ? "دوره نگرش‌سنجی پس از تأیید پیش‌نمایش ایجاد شد."
+                : "اطلاعات دوره و جزئیات جدول حجم نمونه به‌روزرسانی شد.";
+            return RedirectToAction(nameof(Periods));
         }
-        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException)
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException or ArgumentException)
         {
             TempData["Error"] = ex is DbUpdateException
-                ? "ذخیره دوره انجام نشد؛ کد دوره باید یکتا باشد."
+                ? "ذخیره دوره انجام نشد؛ کد دوره باید یکتا باشد و مقادیر جدول حجم نمونه معتبر باشند."
                 : ex.Message;
+            return RedirectToAction(nameof(Wizard), new { id = model.Id > 0 ? model.Id : (int?)null });
         }
-        return RedirectToAction(nameof(Periods));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -190,6 +375,16 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         }
         return RedirectToAction(nameof(Periods));
     }
+
+    private static bool TryDecimal(string? raw, out decimal value)
+    {
+        if (decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out value))
+            return true;
+        return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.CurrentCulture, out value);
+    }
+
+    private static string DecimalText(decimal value) =>
+        value.ToString("0.##########", CultureInfo.InvariantCulture);
 
     [HttpGet]
     public async Task<IActionResult> Questions(int? editId)

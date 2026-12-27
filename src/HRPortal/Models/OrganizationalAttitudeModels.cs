@@ -50,10 +50,12 @@ public class OrganizationalAttitudeSampleSizeRow
     public int SortOrder { get; set; }
     public decimal P { get; set; } = 0.5m;
     public decimal Q { get; set; } = 0.5m;
+    public bool IsQOverridden { get; set; }
     public int PopulationN { get; set; }
     public decimal D { get; set; } = 0.1m;
     public decimal Z { get; set; } = 1.96m;
     public decimal Numerator { get; set; }
+    public bool IsNumeratorOverridden { get; set; }
     public decimal Denominator { get; set; }
     public decimal CalculatedSampleSize { get; set; }
     public int RequiredParticipants { get; set; }
@@ -182,6 +184,7 @@ public class OrganizationalAttitudeParticipationVm
     public List<OrganizationalAttitudePeriodOptionVm> Periods { get; set; } = [];
     public List<OrganizationalAttitudeQuestionGroupVm> Groups { get; set; } = [];
     public string? AlreadySubmittedMessage { get; set; }
+    public string CurrentUnitTitle { get; set; } = "";
 }
 
 public class OrganizationalAttitudePeriodOptionVm

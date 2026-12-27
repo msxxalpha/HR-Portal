@@ -190,7 +190,11 @@
             recalculateRow(row);
             totals();
         });
-        row.querySelector("[data-d], [data-z]")?.addEventListener("input", () => {
+        row.querySelector("[data-d]")?.addEventListener("input", () => {
+            recalculateRow(row);
+            totals();
+        });
+        row.querySelector("[data-z]")?.addEventListener("input", () => {
             recalculateRow(row);
             totals();
         });

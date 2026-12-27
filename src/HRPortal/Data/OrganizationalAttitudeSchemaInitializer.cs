@@ -56,10 +56,12 @@ CREATE TABLE dbo.OrganizationalAttitudeSampleSizeRows(
     SortOrder int NOT NULL,
     P decimal(18,10) NOT NULL,
     Q decimal(18,10) NOT NULL,
+    IsQOverridden bit NOT NULL CONSTRAINT DF_OA_SampleRows_QOverride DEFAULT(0),
     PopulationN int NOT NULL,
     D decimal(18,10) NOT NULL,
     Z decimal(18,10) NOT NULL,
     Numerator decimal(18,10) NOT NULL,
+    IsNumeratorOverridden bit NOT NULL CONSTRAINT DF_OA_SampleRows_NumeratorOverride DEFAULT(0),
     Denominator decimal(18,10) NOT NULL,
     CalculatedSampleSize decimal(18,8) NOT NULL,
     RequiredParticipants int NOT NULL,
@@ -70,6 +72,10 @@ CREATE TABLE dbo.OrganizationalAttitudeSampleSizeRows(
     CONSTRAINT CK_OA_SampleRows_Population CHECK(PopulationN >= 0),
     CONSTRAINT CK_OA_SampleRows_Target CHECK(RequiredParticipants >= 0)
 );",
+            @"IF COL_LENGTH(N'dbo.OrganizationalAttitudeSampleSizeRows', N'IsQOverridden') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeSampleSizeRows ADD IsQOverridden bit NOT NULL CONSTRAINT DF_OA_SampleRows_QOverride_Migration DEFAULT(0);
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeSampleSizeRows', N'IsNumeratorOverridden') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeSampleSizeRows ADD IsNumeratorOverridden bit NOT NULL CONSTRAINT DF_OA_SampleRows_NumeratorOverride_Migration DEFAULT(0);",
             @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeQuestions',N'U') IS NULL
 CREATE TABLE dbo.OrganizationalAttitudeQuestions(
     Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudeQuestions PRIMARY KEY,

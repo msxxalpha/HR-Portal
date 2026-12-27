@@ -81,8 +81,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                     D = DecimalText(row.D),
                     Z = DecimalText(row.Z),
                     Numerator = DecimalText(row.Numerator),
-                    IsQOverridden = true,
-                    IsNumeratorOverridden = true,
+                    IsQOverridden = row.IsQOverridden,
+                    IsNumeratorOverridden = row.IsNumeratorOverridden,
                     Denominator = row.Denominator,
                     CalculatedSampleSize = row.CalculatedSampleSize,
                     RequiredParticipants = row.RequiredParticipants
@@ -236,10 +236,12 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                     SortOrder = unit.SortOrder,
                     P = p,
                     Q = q,
+                    IsQOverridden = input.IsQOverridden,
                     PopulationN = input.PopulationN,
                     D = d,
                     Z = z,
                     Numerator = numerator,
+                    IsNumeratorOverridden = input.IsNumeratorOverridden,
                     Denominator = denominator,
                     CalculatedSampleSize = calculated,
                     RequiredParticipants = required,
@@ -283,7 +285,10 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
             if (previousRows.Count > 0)
                 db.OrganizationalAttitudeSampleSizeRows.RemoveRange(previousRows);
             foreach (var row in calculatedRows)
+            {
+                row.Period = period;
                 db.OrganizationalAttitudeSampleSizeRows.Add(row);
+            }
 
             await db.SaveChangesAsync();
             await audit.WriteAsync(

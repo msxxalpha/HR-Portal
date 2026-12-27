@@ -25,16 +25,42 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
         };
         if (period is null) return View(vm);
 
+        var sampleRows = await db.OrganizationalAttitudeSampleSizeRows.AsNoTracking()
+            .Where(x => x.PeriodId == period.Id)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.OrganizationNodeTitleSnapshot)
+            .ToListAsync();
         var responses = await db.OrganizationalAttitudeResponses.AsNoTracking()
             .Where(x => x.PeriodId == period.Id)
             .Include(x => x.Answers)
             .OrderBy(x => x.SubmittedAtUtc)
             .ToListAsync();
 
+        var countsBySampleRow = responses
+            .Where(x => x.SampleSizeRowId.HasValue)
+            .GroupBy(x => x.SampleSizeRowId!.Value)
+            .ToDictionary(x => x.Key, x => x.Count());
+
         vm.ResponseCount = responses.Count;
         vm.CompletionPercent = period.SampleSize <= 0
             ? 0
             : Math.Round(responses.Count * 100m / period.SampleSize, 1);
+        vm.UnitSampleProgress = sampleRows.Select(row =>
+        {
+            var count = countsBySampleRow.GetValueOrDefault(row.Id);
+            return new OrganizationalAttitudeUnitSampleProgressVm
+            {
+                Title = row.OrganizationNodeTitleSnapshot,
+                PopulationN = row.PopulationN,
+                CalculatedSampleSize = row.CalculatedSampleSize,
+                RequiredParticipants = row.RequiredParticipants,
+                ResponseCount = count,
+                Remaining = Math.Max(0, row.RequiredParticipants - count),
+                CompletionPercent = row.RequiredParticipants <= 0
+                    ? 0m
+                    : Math.Min(100m, Math.Round(count * 100m / row.RequiredParticipants, 1))
+            };
+        }).ToList();
+
         vm.TotalQuestionCount = responses.SelectMany(x => x.Answers)
             .Select(x => x.QuestionId).Distinct().Count();
         if (vm.TotalQuestionCount == 0)
@@ -105,7 +131,9 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
             x => string.IsNullOrWhiteSpace(x.EducationLevelSnapshot) ? "ثبت‌نشده" : x.EducationLevelSnapshot);
 
         vm.UnitMetrics = BuildBreakdown(responses,
-            x => string.IsNullOrWhiteSpace(x.OrganizationUnitSnapshot) ? "نامشخص" : x.OrganizationUnitSnapshot);
+            x => string.IsNullOrWhiteSpace(x.SampleGroupTitleSnapshot)
+                ? (string.IsNullOrWhiteSpace(x.OrganizationUnitSnapshot) ? "نامشخص" : x.OrganizationUnitSnapshot)
+                : x.SampleGroupTitleSnapshot);
 
         return View(vm);
     }

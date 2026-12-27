@@ -35,3 +35,33 @@
 .oa-page .oa-row-actions button,.oa-page .oa-admin-actions button,.oa-page .oa-wizard-actions button{font-family:inherit}
 @media(max-width:850px){.oa-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.oa-admin-grid{grid-template-columns:1fr}.oa-admin-grid .oa-wide{grid-column:auto}}
+
+/* Three-stage period definition and quota calculation */
+.oa-wizard-steps{display:flex;gap:8px;align-items:center;margin:0 0 17px}
+.oa-wizard-step-pill{flex:1;padding:10px 12px;border:1px solid #e0e8ef;border-radius:10px;background:#f7f9fb;color:#728396;text-align:center;font-size:.78rem;font-weight:800}
+.oa-wizard-step-pill.active{background:#e8f0f6;border-color:#aec6d9;color:#1d4969}
+.oa-sample-table{width:100%;border-collapse:collapse;table-layout:fixed;min-width:980px}
+.oa-sample-table th{padding:10px 7px;background:#edf3f7;color:#486176;text-align:center;font-size:.74rem;line-height:1.6}
+.oa-sample-table td{padding:9px 6px;border-top:1px solid #e9eef2;text-align:center;vertical-align:middle}
+.oa-sample-table td:first-child{text-align:right;font-size:.78rem;font-weight:800;color:#274d6a;line-height:1.8}
+.oa-sample-table input{box-sizing:border-box;width:100%;min-width:0;padding:7px 5px;border:1px solid #d5dee7;border-radius:7px;background:#fff;color:#2d4458;font:inherit;font-size:.77rem;text-align:center;direction:ltr}
+.oa-sample-table input:focus{outline:none;border-color:#5d8db2;box-shadow:0 0 0 2px rgba(63,121,164,.12)}
+.oa-sample-table output{display:block;color:#264e6d;font-size:.78rem;font-weight:800;direction:ltr}
+.oa-sample-table .oa-sample-unit{width:190px}
+.oa-sample-table .oa-sample-small{width:76px}
+.oa-sample-table .oa-sample-medium{width:110px}
+.oa-sample-summary{display:flex;gap:12px;flex-wrap:wrap;margin-top:15px}
+.oa-sample-summary>div{flex:1;min-width:180px;padding:13px 15px;border:1px solid #e2e9ef;border-radius:11px;background:#f8fafc}
+.oa-sample-summary span{display:block;color:#758597;font-size:.74rem;font-weight:700}
+.oa-sample-summary strong{display:block;margin-top:5px;color:#1b4564;font-size:1.2rem}
+.oa-sample-preview{margin-top:16px}
+.oa-sample-preview table{width:100%;border-collapse:collapse;font-size:.78rem}
+.oa-sample-preview th,.oa-sample-preview td{padding:9px 8px;border:1px solid #e3eaf0;text-align:center}
+.oa-sample-preview th{background:#edf3f7;color:#476178}
+.oa-sample-preview td:first-child{text-align:right;font-weight:750}
+.oa-period-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:15px}
+.oa-period-preview>div{padding:12px;border:1px solid #e5ebf0;border-radius:10px}
+.oa-period-preview small{display:block;color:#8996a3;font-size:.72rem}
+.oa-period-preview strong{display:block;color:#294f6c;margin-top:4px;font-size:.83rem}
+@media(max-width:750px){.oa-period-preview{grid-template-columns:1fr 1fr}.oa-wizard-steps{flex-direction:column;align-items:stretch}}
+@media(max-width:600px){.oa-period-preview{grid-template-columns:1fr}}

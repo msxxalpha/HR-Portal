@@ -1,0 +1,143 @@
+@model HRPortal.Models.OrganizationalAttitudePeriodWizardVm
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = Model.Id == 0 ? "تعریف دوره نگرش‌سنجی" : "ویرایش دوره نگرش‌سنجی";
+    var fmt = new Func<decimal, string>(value => value.ToString("0.##########", System.Globalization.CultureInfo.InvariantCulture));
+}
+<link rel="stylesheet" href="~/css/organizational-attitude.css" asp-append-version="true" />
+<div class="oa-page" dir="rtl">
+    <section class="oa-hero">
+        <div><span class="oa-eyebrow">فرایند تعریف و تأیید دوره</span><h1>@(Model.Id == 0 ? "تعریف دوره نگرش‌سنجی" : "ویرایش دوره نگرش‌سنجی")</h1><p>اطلاعات پایه، محاسبه حجم نمونه بر اساس ساختار سازمانی فعال و تأیید نهایی</p></div>
+        <div class="oa-hero-mark" aria-hidden="true">◷</div>
+    </section>
+    @if (TempData["Error"] is string error) { <div class="oa-alert error">@error</div> }
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage)) { <div class="oa-alert error">@Model.ErrorMessage</div> }
+
+    <form id="oa-period-wizard-form" method="post" action="/OrganizationalAttitudeAdmin/SaveWizard" class="oa-card oa-form">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Id" value="@Model.Id" />
+        <input type="hidden" name="ConfirmFinal" id="oa-confirm-final" value="false" />
+        <div class="oa-form-top">
+            <div><h2>ویزارد تعریف دوره</h2><p>اطلاعات تا زمان تأیید مرحله سوم ذخیره نخواهد شد.</p></div>
+            <span class="oa-private">۳ مرحله تا ثبت نهایی</span>
+        </div>
+        <div class="oa-progress">
+            <div class="oa-wizard-steps">
+                <div class="oa-wizard-step-pill active" data-step-pill="0">۱. اطلاعات دوره</div>
+                <div class="oa-wizard-step-pill" data-step-pill="1">۲. حجم نمونه</div>
+                <div class="oa-wizard-step-pill" data-step-pill="2">۳. پیش‌نمایش و تأیید</div>
+            </div>
+            <div class="oa-progress-meta"><span id="oa-period-step-label">مرحله ۱ از ۳</span><strong id="oa-period-progress-percent">۳۳٪</strong></div>
+            <div class="oa-progress-track"><span id="oa-period-progress-bar" style="width:33.33%"></span></div>
+        </div>
+
+        <section class="oa-wizard-step" data-period-step="0">
+            <div class="oa-step-heading"><span class="oa-step-number">۰۱</span><div><h3>اطلاعات پایه دوره</h3><p>فیلدهای اطلاعات دوره را تکمیل کنید. حجم نمونه در مرحله بعد محاسبه خواهد شد.</p></div></div>
+            <div class="oa-admin-grid">
+                <label class="oa-field">کد دوره
+                    <input name="Code" value="@Model.Code" maxlength="100" placeholder="تولید خودکار در صورت خالی‌بودن" />
+                </label>
+                <label class="oa-field">عنوان دوره *
+                    <input name="Title" value="@Model.Title" maxlength="200" required placeholder="مثلاً نگرش‌سنجی سال ۱۴۰۶" />
+                </label>
+                <label class="oa-field">شروع دوره *
+                    <input type="text" name="PeriodStartJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۶/۰۱/۰۱" value="@Model.PeriodStartJalali" />
+                </label>
+                <label class="oa-field">پایان دوره *
+                    <input type="text" name="PeriodEndJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۶/۱۲/۲۹" value="@Model.PeriodEndJalali" />
+                </label>
+                <label class="oa-field">شروع فعال‌بودن ثبت پاسخ *
+                    <input type="text" name="ResponseStartJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۶/۰۱/۰۱" value="@Model.ResponseStartJalali" />
+                </label>
+                <label class="oa-field">پایان فعال‌بودن ثبت پاسخ *
+                    <input type="text" name="ResponseEndJalali" data-jalali-date autocomplete="off" inputmode="numeric" required placeholder="۱۴۰۶/۰۲/۳۱" value="@Model.ResponseEndJalali" />
+                </label>
+                <label class="oa-field oa-check-field">وضعیت دوره
+                    <span><input type="checkbox" name="IsEnabled" value="true" checked="@Model.IsEnabled" /> پس از تأیید فعال باشد</span>
+                </label>
+                <label class="oa-field oa-wide">توضیحات
+                    <textarea name="Description" rows="3" maxlength="2000" placeholder="هدف دوره، جامعه هدف یا توضیحات تکمیلی...">@Model.Description</textarea>
+                </label>
+            </div>
+            <div class="oa-note">در این مرحله فقط اطلاعات پایه ثبت می‌شوند. حجم نمونه به‌صورت خودکار برای گره‌های فعال از نوع مدیریت یا ریاست که والد مستقیم آن‌ها مدیرعامل است ایجاد خواهد شد.</div>
+        </section>
+
+        <section class="oa-wizard-step" data-period-step="1" hidden>
+            <div class="oa-step-heading"><span class="oa-step-number">۰۲</span><div><h3>تعیین حجم نمونه واحدهای سازمانی</h3><p>مقادیر اولیه مطابق فایل اکسل و بر اساس تعداد کارکنان فعال در زیرمجموعه هر واحد درج شده‌اند؛ مقادیر قابل ویرایش هستند.</p></div></div>
+            <div class="oa-instruction"><div class="oa-instruction-icon">i</div><div><strong>روش محاسبه</strong><p>q به‌صورت پیش‌فرض برابر ۱−p، صورت کسر برابر z²×p×q÷d²، مخرج کسر برابر ۱+(۱÷N)×(صورت−۱) و حجم نمونه محاسباتی برابر صورت تقسیم بر مخرج است. برای کنترل عملیاتی، تعداد نمونه هر واحد به عدد صحیح بالاتر گرد می‌شود.</p></div></div>
+            @if (Model.SampleRows.Count == 0)
+            {
+                <div class="oa-alert error">ردیفی برای محاسبه حجم نمونه وجود ندارد.</div>
+            }
+            else
+            {
+                <div class="oa-table-wrap">
+                    <table class="oa-sample-table">
+                        <thead><tr>
+                            <th class="oa-sample-unit">عنوان واحد (مدیریت / ریاست)</th>
+                            <th class="oa-sample-small">p</th><th class="oa-sample-small">q</th>
+                            <th class="oa-sample-small">N (نفر)</th><th class="oa-sample-small">d</th><th class="oa-sample-small">z</th>
+                            <th class="oa-sample-medium">صورت کسر</th><th class="oa-sample-medium">مخرج کسر</th>
+                            <th class="oa-sample-medium">تعداد نمونه</th><th class="oa-sample-medium">حد مشارکت</th>
+                        </tr></thead>
+                        <tbody>
+                        @for (var i = 0; i < Model.SampleRows.Count; i++)
+                        {
+                            var row = Model.SampleRows[i];
+                            <tr data-sample-row>
+                                <td>
+                                    <strong>@row.OrganizationNodeTitle</strong>
+                                    <small>@(string.IsNullOrWhiteSpace(row.OrganizationNodeCode) ? "بدون کد" : row.OrganizationNodeCode)</small>
+                                    <input type="hidden" name="SampleRows[@i].OrganizationNodeId" value="@row.OrganizationNodeId" />
+                                    <input type="hidden" name="SampleRows[@i].OrganizationNodeCode" value="@row.OrganizationNodeCode" />
+                                    <input type="hidden" name="SampleRows[@i].OrganizationNodeTitle" value="@row.OrganizationNodeTitle" />
+                                    <input type="hidden" name="SampleRows[@i].SortOrder" value="@row.SortOrder" />
+                                </td>
+                                <td><input name="SampleRows[@i].P" value="@row.P" type="number" step="any" min="0.0000001" max="1" required data-p /></td>
+                                <td><input name="SampleRows[@i].Q" value="@row.Q" type="number" step="any" min="0.0000001" max="1" required data-q />
+                                    <input type="hidden" name="SampleRows[@i].IsQOverridden" value="@(row.IsQOverridden ? "true" : "false")" data-q-override />
+                                </td>
+                                <td><input name="SampleRows[@i].PopulationN" value="@row.PopulationN" type="number" step="1" min="0" max="10000000" required data-n /></td>
+                                <td><input name="SampleRows[@i].D" value="@row.D" type="number" step="any" min="0.0000001" required data-d /></td>
+                                <td><input name="SampleRows[@i].Z" value="@row.Z" type="number" step="any" min="0.0000001" required data-z /></td>
+                                <td><input name="SampleRows[@i].Numerator" value="@row.Numerator" type="number" step="any" min="0.0000001" required data-numerator />
+                                    <input type="hidden" name="SampleRows[@i].IsNumeratorOverridden" value="@(row.IsNumeratorOverridden ? "true" : "false")" data-numerator-override />
+                                </td>
+                                <td><output data-denominator>@row.Denominator.ToString("N4")</output></td>
+                                <td><output data-sample>@row.CalculatedSampleSize.ToString("N2")</output></td>
+                                <td><output data-required>@row.RequiredParticipants</output></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="oa-sample-summary">
+                    <div><span>جمع حجم نمونه محاسباتی (مطابق اکسل)</span><strong id="oa-sample-total-exact">۰</strong></div>
+                    <div><span>حجم نمونه عملیاتی (مجموع سقف صحیح واحدها)</span><strong id="oa-sample-total-required">۰</strong></div>
+                    <div><span>تعداد واحدهای مشمول</span><strong>@Model.SampleRows.Count</strong></div>
+                </div>
+            }
+            <div class="oa-note">عدد N در ابتدا از شمار کارکنان فعال منتسب به گره‌های زیرمجموعه هر مدیریت یا ریاست استخراج شده است و برای اصلاح دستی قابل ویرایش است. اگر N صفر باشد، سهمیه آن واحد صفر در نظر گرفته می‌شود.</div>
+        </section>
+
+        <section class="oa-wizard-step" data-period-step="2" hidden>
+            <div class="oa-step-heading"><span class="oa-step-number">۰۳</span><div><h3>پیش‌نمایش و تأیید نهایی</h3><p>اطلاعات دوره و جزئیات محاسبه حجم نمونه را مرور کنید.</p></div></div>
+            <div id="oa-period-preview-info" class="oa-period-preview"></div>
+            <div id="oa-period-preview-table" class="oa-sample-preview"></div>
+            <div class="oa-sample-summary">
+                <div><span>جمع حجم نمونه محاسباتی</span><strong id="oa-preview-total-exact">۰</strong></div>
+                <div><span>تعداد کل لازم برای تکمیل سهمیه واحدها</span><strong id="oa-preview-total-required">۰</strong></div>
+            </div>
+            <div class="oa-note">با تأیید نهایی، دوره و همه ردیف‌های جدول حجم نمونه ذخیره می‌شوند. پس از ثبت اولین پاسخ کارکنان، تغییر پارامترها و سهمیه واحدها برای حفظ اعتبار کنترل مشارکت امکان‌پذیر نخواهد بود.</div>
+        </section>
+
+        <div class="oa-wizard-actions">
+            <a class="oa-btn secondary" href="/OrganizationalAttitudeAdmin/Periods">انصراف</a>
+            <span class="oa-action-hint">برای ذخیره نهایی باید پیش‌نمایش مرحله سوم را تأیید کنید.</span>
+            <button type="button" class="oa-btn secondary" id="oa-period-prev" disabled>مرحله قبل</button>
+            <button type="button" class="oa-btn primary" id="oa-period-next" @(Model.SampleRows.Count == 0 ? "disabled" : null)>مرحله بعد</button>
+            <button type="submit" class="oa-btn primary" id="oa-period-submit" hidden @(Model.SampleRows.Count == 0 ? "disabled" : null)>تأیید نهایی و ذخیره دوره</button>
+        </div>
+    </form>
+</div>
+<script src="~/js/organizational-attitude-period-wizard.js" asp-append-version="true"></script>

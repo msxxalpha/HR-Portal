@@ -97,7 +97,7 @@
 .oa-participant-resultbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 10px;color:#7a8a99;font-size:.75rem}
 .oa-participant-reset{border:0;background:transparent;color:#2e6287;font:inherit;font-weight:800;cursor:pointer}
 .oa-participant-table-wrap{overflow:auto}
-.oa-participant-table{min-width:1180px}
+.oa-participant-table{min-width:1240px}
 .oa-participant-table th{white-space:nowrap}
 .oa-participant-table th button{border:0;padding:0;background:transparent;color:inherit;font:inherit;font-weight:850;cursor:pointer;white-space:nowrap}
 .oa-participant-table th button::after{content:"↕";display:inline-block;margin-right:6px;color:#95a5b3;font-size:.72rem}

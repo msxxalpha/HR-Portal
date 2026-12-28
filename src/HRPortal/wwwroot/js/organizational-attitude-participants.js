@@ -14,7 +14,6 @@
     const totalBadge = document.getElementById("oa-participants-total");
     const emptyMessage = document.getElementById("oaParticipantEmpty");
     const resetButton = document.getElementById("oaParticipantReset");
-    const sourceLabels = { real: "پاسخ کارمند", generated: "تولیدی (آزمایشی)" };
 
     const state = {
         page: 1,
@@ -71,7 +70,7 @@
 
         if (state.sortKey) {
             const key = state.sortKey;
-            const numeric = ["age", "service", "total", "average", "percent"].includes(key);
+            const numeric = ["age", "service", "total", "count", "average", "percent"].includes(key);
             result.sort((left, right) => {
                 const a = left.dataset[key] ?? "";
                 const b = right.dataset[key] ?? "";
@@ -127,12 +126,7 @@
             render();
         };
         button.addEventListener("click", activate);
-        button.addEventListener("keydown", event => {
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                activate();
-            }
-        });
+        // Native button keyboard activation dispatches the same click event.
     });
 
     resetButton?.addEventListener("click", () => {

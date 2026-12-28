@@ -215,6 +215,7 @@
                                 <th><button type="button" data-oa-sort="position">نوع پست</button></th>
                                 <th><button type="button" data-oa-sort="source">منبع داده</button></th>
                                 <th><button type="button" data-oa-sort="total" data-sort-type="number">مجموع امتیاز</button></th>
+                                <th><button type="button" data-oa-sort="count" data-sort-type="number">تعداد پرسش‌ها</button></th>
                                 <th><button type="button" data-oa-sort="average" data-sort-type="number">میانگین هر پرسش</button></th>
                                 <th><button type="button" data-oa-sort="percent" data-sort-type="number">شاخص نگرش</button></th>
                             </tr>
@@ -232,6 +233,7 @@
                                 data-position="@row.Position"
                                 data-source="@(row.IsGenerated ? "generated" : "real")"
                                 data-total="@row.TotalScore.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                data-count="@row.AnswerCount.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                 data-average="@row.AverageScore.ToString(System.Globalization.CultureInfo.InvariantCulture)"
                                 data-percent="@row.AttitudePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)">
                                 <td>@(row.Age?.ToString("N0") ?? "نامشخص")</td>
@@ -243,6 +245,7 @@
                                 <td>@row.Position</td>
                                 <td><span class="oa-source-pill @(row.IsGenerated ? "generated" : "real")">@(row.IsGenerated ? "تولیدی (آزمایشی)" : "پاسخ کارمند")</span></td>
                                 <td>@row.TotalScore.ToString("N0")</td>
+                                <td>@row.AnswerCount.ToString("N0")</td>
                                 <td>@row.AverageScore.ToString("N2")</td>
                                 <td>@row.AttitudePercent.ToString("N1")٪</td>
                             </tr>

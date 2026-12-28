@@ -406,6 +406,57 @@ static async Task VerifyOrganizationalAttitudeSchemaAsync(HRPortalDbContext db)
         .CountAsync(x => x.ResponseId == response.Id);
     Check(stored.IsGenerated && stored.GenerationBatchId == batchId && answerCount == 1,
         "Generated response provenance and linked answer did not persist.");
+
+    db.OrganizationalAttitudePeriodExtensions.Add(new OrganizationalAttitudePeriodExtension
+    {
+        PeriodId = period.Id,
+        PreviousResponseEndDate = start.AddDays(5),
+        NewResponseEndDate = start.AddDays(10),
+        Reason = "آزمون حذف قطعی دوره",
+        CreatedAtUtc = DateTime.UtcNow
+    });
+    period.IsDeleted = true;
+    period.IsEnabled = false;
+    await db.SaveChangesAsync();
+
+    var purgeService = new OrganizationalAttitudePeriodPurgeService(db);
+    var purge = await purgeService.DeleteArchivedPeriodAsync(period.Id);
+    Check(purge is not null && purge.ResponseCount == 1 &&
+          purge.SampleRowCount == 1 && purge.ExtensionCount == 1,
+        "Archived period purge did not report all dependent records.");
+    Check(!await db.OrganizationalAttitudePeriods.AnyAsync(x => x.Id == period.Id) &&
+          !await db.OrganizationalAttitudeResponses.AnyAsync(x => x.PeriodId == period.Id) &&
+          !await db.OrganizationalAttitudeAnswers.AnyAsync(x => x.ResponseId == response.Id) &&
+          !await db.OrganizationalAttitudeSampleSizeRows.AnyAsync(x => x.PeriodId == period.Id) &&
+          !await db.OrganizationalAttitudePeriodExtensions.AnyAsync(x => x.PeriodId == period.Id),
+        "Archived period purge left dependent data behind.");
+
+    var activePeriod = new OrganizationalAttitudePeriod
+    {
+        Code = "OAS-ACTIVE-PURGE-GUARD",
+        Title = "دوره فعال برای آزمون ممنوعیت حذف",
+        PeriodStartDate = start,
+        PeriodEndDate = start.AddDays(10),
+        ResponseStartDate = start,
+        ResponseEndDate = start.AddDays(10),
+        SampleSize = 1,
+        IsEnabled = true,
+        IsDeleted = false
+    };
+    db.OrganizationalAttitudePeriods.Add(activePeriod);
+    await db.SaveChangesAsync();
+
+    var blocked = false;
+    try
+    {
+        await purgeService.DeleteArchivedPeriodAsync(activePeriod.Id);
+    }
+    catch (InvalidOperationException)
+    {
+        blocked = true;
+    }
+    Check(blocked && await db.OrganizationalAttitudePeriods.AnyAsync(x => x.Id == activePeriod.Id),
+        "Hard delete must reject non-archived survey periods.");
 }
 
 static async Task CreateLegacyFixture(SqlConnection connection)

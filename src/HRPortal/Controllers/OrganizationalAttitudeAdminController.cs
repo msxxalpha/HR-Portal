@@ -11,7 +11,11 @@ using Microsoft.EntityFrameworkCore;
 namespace HRPortal.Controllers;
 
 [Authorize(Policy = "OrganizationalAttitude.Manage")]
-public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditService audit, OrganizationalAttitudeSamplingService sampling) : Controller
+public class OrganizationalAttitudeAdminController(
+    HRPortalDbContext db,
+    AuditService audit,
+    OrganizationalAttitudeSamplingService sampling,
+    OrganizationalAttitudePeriodPurgeService periodPurge) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Periods()
@@ -364,6 +368,38 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         TempData["Success"] = hasResponses || hasExtensions
             ? "دوره دارای پاسخ یا سوابق تمدید، بدون حذف سوابق به بایگانی منتقل شد."
             : "دوره حذف شد.";
+        return RedirectToAction(nameof(Periods));
+    }
+
+
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = "AdminOnly")]
+    public async Task<IActionResult> PurgeArchivedPeriod(int id)
+    {
+        try
+        {
+            var result = await periodPurge.DeleteArchivedPeriodAsync(id, HttpContext.RequestAborted);
+            if (result is null) return NotFound();
+
+            await audit.WriteAsync(
+                "حذف قطعی دوره بایگانی‌شده نگرش‌سنجی",
+                nameof(OrganizationalAttitudePeriod),
+                result.PeriodId.ToString(),
+                $"کد: {result.Code} | عنوان: {result.Title} | پاسخ‌ها: {result.ResponseCount} | ردیف‌های حجم نمونه: {result.SampleRowCount} | تمدیدها: {result.ExtensionCount}");
+
+            TempData["Success"] =
+                $"دوره بایگانی‌شده «{result.Title}» به‌همراه {result.ResponseCount} پاسخ، " +
+                $"{result.SampleRowCount} ردیف حجم نمونه و {result.ExtensionCount} سابقه تمدید، به‌طور قطعی حذف شد.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["Error"] = ex.Message;
+        }
+        catch (DbUpdateException)
+        {
+            TempData["Error"] =
+                "حذف قطعی دوره انجام نشد؛ ارتباطات اطلاعاتی آن در پایگاه داده اجازه حذف را ندادند. هیچ عملیات ناقصی ثبت نشده است.";
+        }
+
         return RedirectToAction(nameof(Periods));
     }
 

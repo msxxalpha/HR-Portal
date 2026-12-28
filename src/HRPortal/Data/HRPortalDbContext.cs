@@ -1025,6 +1025,8 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.ServiceYearsAtPeriodStart).HasPrecision(9, 2);
             e.Property(x => x.OrganizationUnitSnapshot).HasMaxLength(500).IsRequired();
             e.Property(x => x.SampleGroupTitleSnapshot).HasMaxLength(500).IsRequired();
+            e.Property(x => x.IsGenerated).HasDefaultValue(false);
+            e.HasIndex(x => new { x.PeriodId, x.IsGenerated });
             e.Property(x => x.RowVersion).IsRowVersion();
             e.HasIndex(x => new { x.PeriodId, x.EmployeeId }).IsUnique();
             e.HasIndex(x => new { x.PeriodId, x.SubmittedAtUtc });

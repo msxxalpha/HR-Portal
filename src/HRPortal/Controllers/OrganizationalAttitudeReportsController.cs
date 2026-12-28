@@ -41,6 +41,7 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
             .ToDictionary(x => x.Key, x => x.Count());
 
         vm.ResponseCount = responses.Count;
+        vm.GeneratedResponseCount = responses.Count(x => x.IsGenerated);
         vm.CompletionPercent = period.SampleSize <= 0
             ? 0
             : Math.Round(responses.Count * 100m / period.SampleSize, 1);

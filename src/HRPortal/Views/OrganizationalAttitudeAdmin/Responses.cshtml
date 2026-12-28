@@ -26,9 +26,21 @@
             }
             <span class="oa-count-pill">@Model.Count پاسخ نهایی</span>
         </form>
+        @if (selectedPeriodId.HasValue)
+        {
+            <div class="oa-generated-tools">
+                <form method="post" action="/OrganizationalAttitudeAdmin/GenerateRemainingResponses"
+                      onsubmit="return confirm('برای کارکنان پاسخ‌نداده و به تعداد سهمیه‌های باقی‌مانده، پاسخ آزمایشی با امتیازهای تصادفی تولید می‌شود. این اطلاعات پاسخ واقعی کارکنان نیستند و با برچسب «تولیدی (آزمایشی)» مشخص خواهند شد. ادامه می‌دهید؟');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@selectedPeriodId" />
+                    <button type="submit" class="oa-btn secondary">تولید داده آزمایشی برای سهمیه‌های باقیمانده</button>
+                </form>
+                <small>فقط کارکنان فعالِ بدون پاسخ در همان واحد انتخاب می‌شوند؛ تعداد تولید از سهمیه باقیمانده هر واحد و کل دوره بیشتر نخواهد شد. پاسخ‌های تولیدی در گزارش و اکسل مشخص هستند.</small>
+            </div>
+        }
         <div class="oa-table-wrap">
             <table class="oa-admin-table oa-results-table">
-                <thead><tr><th>شرکت‌کننده</th><th>مشخصات جمعیت‌شناختی</th><th>واحد سازمانی</th><th>واحد نمونه‌گیری</th><th>امتیاز کل</th><th>جزئیات پاسخ‌ها</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>شرکت‌کننده</th><th>مشخصات جمعیت‌شناختی</th><th>واحد سازمانی</th><th>واحد نمونه‌گیری</th><th>منبع داده</th><th>امتیاز کل</th><th>جزئیات پاسخ‌ها</th><th>عملیات</th></tr></thead>
                 <tbody>
                 @foreach (var response in Model)
                 {
@@ -38,6 +50,7 @@
                         <td>@response.GenderSnapshot<small>سن: @(response.AgeAtPeriodStart?.ToString() ?? "نامشخص") · سابقه: @(response.ServiceYearsAtPeriodStart?.ToString("N1") ?? "نامشخص") سال</small><small>تحصیلات: @(response.EducationLevelSnapshot ?? "ثبت‌نشده")</small></td>
                         <td>@response.OrganizationUnitSnapshot</td>
                         <td><strong>@(string.IsNullOrWhiteSpace(response.SampleGroupTitleSnapshot) ? "نامشخص" : response.SampleGroupTitleSnapshot)</strong></td>
+                        <td><span class="oa-source-pill @(response.IsGenerated ? "generated" : "real")">@(response.IsGenerated ? "تولیدی (آزمایشی)" : "پاسخ کارمند")</span></td>
                         <td><strong class="oa-score-number">@response.TotalScore</strong><small>از @(response.Answers.Count * 5)</small></td>
                         <td>
                             <details class="oa-result-details">
@@ -62,13 +75,14 @@
                         </td>
                     </tr>
                 }
-                @if (Model.Count == 0) { <tr><td colspan="7" class="oa-muted-cell">برای دوره انتخاب‌شده هنوز پاسخی ثبت نشده است.</td></tr> }
+                @if (Model.Count == 0) { <tr><td colspan="8" class="oa-muted-cell">برای دوره انتخاب‌شده هنوز پاسخی ثبت نشده است.</td></tr> }
                 </tbody>
             </table>
         </div>
-        <p class="oa-admin-note">برای حفظ یکپارچگی سوابق، متن و امتیاز پاسخ نهایی پس از ثبت توسط کارمند قابل ویرایش نیست؛ در صورت وجود ثبت اشتباه، مدیر می‌تواند پاسخ را حذف کند تا در صورت فعال بودن مهلت، کارمند مجدداً پاسخ دهد. عملیات حذف در لاگ فعالیت سامانه ثبت می‌شود.</p>
+        <p class="oa-admin-note">تعداد پاسخ‌های تولیدی آزمایشی در این دوره: <strong>@Model.Count(x => x.IsGenerated)</strong> از مجموع @Model.Count پاسخ. این رکوردها با برچسب مستقل نمایش داده می‌شوند و نباید به‌عنوان پاسخ واقعی کارکنان تفسیر شوند. برای حفظ یکپارچگی سوابق، پاسخ‌های واقعی کارکنان از این صفحه قابل ویرایش نیستند؛ عملیات حذف و اصلاح در لاگ فعالیت سامانه ثبت می‌شود.</p>
     </section>
 </div>
 <style>
 .oa-results-filter{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}.oa-results-filter .oa-field{min-width:300px;max-width:520px;flex:1}.oa-results-filter select{width:100%;padding:10px 12px;border:1px solid #d5dee7;border-radius:9px;font:inherit}.oa-results-table{min-width:1260px}.oa-score-number{font-size:1.15rem;color:#1b4564}.oa-result-details summary{cursor:pointer;color:#2d6185;font-size:.78rem;font-weight:800}.oa-answer-group{margin-top:10px;padding:10px;border:1px solid #e6ecf1;border-radius:9px;background:#fafcfd}.oa-answer-group>strong{display:block;color:#264d6a;font-size:.78rem}.oa-answer-group>span{display:block;color:#66798c;font-size:.73rem;margin-top:3px}.oa-answer-group ul{list-style:none;padding:0;margin:8px 0 0}.oa-answer-group li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid #edf1f4;font-size:.72rem}.oa-answer-group li span{line-height:1.8}.oa-answer-group li b{white-space:nowrap;color:#315b79}.oa-admin-note{margin-top:16px;color:#7c8996;font-size:.76rem;line-height:1.9}
+.oa-generated-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 16px;padding:12px 14px;border:1px solid #dfe7ed;border-radius:11px;background:#f8fafc}.oa-generated-tools form{margin:0}.oa-generated-tools small{color:#718295;font-size:.73rem;line-height:1.9;flex:1;min-width:260px}.oa-source-pill{display:inline-block;padding:5px 9px;border-radius:20px;font-size:.7rem;white-space:nowrap}.oa-source-pill.generated{background:#fff1dc;color:#81551c}.oa-source-pill.real{background:#edf2f6;color:#53697c}
 </style>

@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using System.Data;
 using System.Globalization;
 using HRPortal.Data;
 using HRPortal.Models;
@@ -523,6 +524,212 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         return View(responses);
     }
 
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> GenerateRemainingResponses(int id)
+    {
+        var batchId = Guid.NewGuid();
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var period = await db.OrganizationalAttitudePeriods
+                .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted)
+                ?? throw new InvalidOperationException("دوره انتخاب‌شده یافت نشد یا بایگانی شده است.");
+
+            var sampleRows = await db.OrganizationalAttitudeSampleSizeRows
+                .Where(x => x.PeriodId == period.Id)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.OrganizationNodeTitleSnapshot)
+                .ToListAsync();
+            if (sampleRows.Count == 0)
+                throw new InvalidOperationException("برای این دوره جدول حجم نمونه ثبت نشده است.");
+
+            var questions = await db.OrganizationalAttitudeQuestions.AsNoTracking()
+                .Where(x => x.IsActive)
+                .OrderBy(x => x.Type).ThenBy(x => x.SortOrder).ThenBy(x => x.Id)
+                .ToListAsync();
+            if (questions.Count == 0)
+                throw new InvalidOperationException("برای تولید داده، هیچ پرسش فعالی در بانک پرسش‌ها وجود ندارد.");
+
+            var existing = await db.OrganizationalAttitudeResponses.AsNoTracking()
+                .Where(x => x.PeriodId == period.Id)
+                .Select(x => new { x.EmployeeId, x.SampleSizeRowId })
+                .ToListAsync();
+            var alreadyResponded = existing.Select(x => x.EmployeeId).ToHashSet();
+            var countsByRow = existing.Where(x => x.SampleSizeRowId.HasValue)
+                .GroupBy(x => x.SampleSizeRowId!.Value)
+                .ToDictionary(x => x.Key, x => x.Count());
+            var remainingTotal = Math.Max(0, period.SampleSize - existing.Count);
+            if (remainingTotal == 0)
+                throw new InvalidOperationException("حجم نمونه کل دوره قبلاً تکمیل شده است و داده تکمیلی نیاز نیست.");
+
+            var activeUnits = await sampling.GetEligibleUnitsAsync(HttpContext.RequestAborted);
+            if (activeUnits.Count == 0)
+                throw new InvalidOperationException("ساختار سازمانی فعال یا واحدهای نمونه‌گیری واجد شرایط پیدا نشد.");
+
+            var employees = await db.Employees.AsNoTracking()
+                .Where(x => x.Status == "فعال")
+                .Include(x => x.OrganizationUnit)
+                .Include(x => x.OrganizationDepartment)
+                .Include(x => x.OrganizationSection)
+                .Include(x => x.OrganizationPosition)
+                .ToListAsync();
+
+            var allRanks = await db.MonthlyPerformanceRanks.AsNoTracking().ToListAsync();
+            var rankById = allRanks.ToDictionary(x => x.Id, x => x.Title);
+            var activeRankTitles = allRanks.Where(x => x.IsActive)
+                .Select(x => x.Title).Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Length).ToList();
+            var positionDefinitions = await db.OrganizationPositionDefinitions.AsNoTracking()
+                .Select(x => new { x.Title, x.Grade }).ToListAsync();
+            var gradeByPositionTitle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in positionDefinitions)
+            {
+                if (!string.IsNullOrWhiteSpace(item.Title) && !string.IsNullOrWhiteSpace(item.Grade) &&
+                    !gradeByPositionTitle.ContainsKey(item.Title.Trim()))
+                    gradeByPositionTitle[item.Title.Trim()] = item.Grade.Trim();
+            }
+
+            var candidatesByRow = sampleRows.ToDictionary(x => x.Id, _ => new List<Employee>());
+            foreach (var employee in employees)
+            {
+                if (alreadyResponded.Contains(employee.Id))
+                    continue;
+
+                var unit = OrganizationalAttitudeSamplingService.ResolveEmployeeUnit(employee, activeUnits);
+                if (unit is null)
+                    continue;
+
+                var sampleRow = FindEmployeeSampleRow(sampleRows, unit);
+                if (sampleRow is not null)
+                    candidatesByRow[sampleRow.Id].Add(employee);
+            }
+
+            var generated = new List<OrganizationalAttitudeResponse>();
+            var unitSummary = new List<string>();
+            var shortageSummary = new List<string>();
+            var periodStart = period.PeriodStartDate.Date;
+            var submittedAt = DateTime.UtcNow;
+
+            foreach (var sampleRow in sampleRows)
+            {
+                if (remainingTotal <= 0)
+                    break;
+
+                var currentCount = countsByRow.GetValueOrDefault(sampleRow.Id);
+                var remainingForUnit = Math.Max(0, sampleRow.RequiredParticipants - currentCount);
+                if (remainingForUnit == 0)
+                    continue;
+
+                var candidates = candidatesByRow[sampleRow.Id];
+                Shuffle(candidates);
+                var takeCount = Math.Min(remainingForUnit, Math.Min(remainingTotal, candidates.Count));
+                var generatedForUnit = 0;
+
+                foreach (var employee in candidates.Take(takeCount))
+                {
+                    if (!alreadyResponded.Add(employee.Id))
+                        continue;
+
+                    var positionTitle = (employee.PositionTitle ?? "").Trim();
+                    var positionRankTitle = ResolvePositionRankTitle(
+                        employee, rankById, activeRankTitles, gradeByPositionTitle);
+                    var age = CalculateAge(employee.BirthDate, periodStart);
+                    var serviceYears = CalculateServiceYears(employee.HireDate, periodStart);
+                    var answers = questions.Select(question => new OrganizationalAttitudeAnswer
+                    {
+                        QuestionId = question.Id,
+                        QuestionCodeSnapshot = question.Code,
+                        QuestionTitleSnapshot = question.Title,
+                        QuestionTypeSnapshot = question.Type,
+                        SortOrderSnapshot = question.SortOrder,
+                        // Synthetic scores are uniformly sampled from the supported 1..5 scale.
+                        Score = Random.Shared.Next(1, 6)
+                    }).ToList();
+
+                    var response = new OrganizationalAttitudeResponse
+                    {
+                        PeriodId = period.Id,
+                        EmployeeId = employee.Id,
+                        SampleSizeRowId = sampleRow.Id,
+                        SampleGroupNodeId = sampleRow.OrganizationNodeId,
+                        SampleGroupTitleSnapshot = sampleRow.OrganizationNodeTitleSnapshot,
+                        PersonnelNumberSnapshot = LimitText(employee.PersonnelNumber, 50),
+                        FullNameSnapshot = LimitText($"{employee.FirstName} {employee.LastName}".Trim(), 250),
+                        GenderSnapshot = LimitText(employee.Gender, 20),
+                        EducationLevelSnapshot = LimitText(employee.EducationLevel, 100),
+                        PositionTitleSnapshot = LimitText(positionTitle, 300),
+                        PositionRankTitleSnapshot = LimitText(positionRankTitle, 100),
+                        AgeAtPeriodStart = age,
+                        ServiceYearsAtPeriodStart = serviceYears,
+                        AgeGroupCode = OrganizationalAttitudeDemographicGroups.GetAgeCode(age),
+                        EducationGroupCode = OrganizationalAttitudeDemographicGroups.GetEducationCode(employee.EducationLevel),
+                        ServiceYearsGroupCode = OrganizationalAttitudeDemographicGroups.GetServiceYearsCode(serviceYears),
+                        PositionGroupCode = OrganizationalAttitudeDemographicGroups.GetPositionCode(
+                            positionRankTitle,
+                            positionTitle,
+                            employee.OrganizationSection?.RankType,
+                            employee.OrganizationDepartment?.RankType,
+                            employee.OrganizationUnit?.RankType,
+                            employee.OrganizationPosition?.RankType),
+                        GenderGroupCode = OrganizationalAttitudeDemographicGroups.GetGenderCode(employee.Gender),
+                        OrganizationUnitSnapshot = OrganizationLabel(employee),
+                        TotalScore = answers.Sum(x => x.Score),
+                        IsGenerated = true,
+                        GenerationBatchId = batchId,
+                        SubmittedAtUtc = submittedAt,
+                        Answers = answers
+                    };
+
+                    generated.Add(response);
+                    generatedForUnit++;
+                    remainingTotal--;
+                }
+
+                unitSummary.Add($"{sampleRow.OrganizationNodeTitleSnapshot}: {generatedForUnit} نفر");
+                if (generatedForUnit < remainingForUnit)
+                    shortageSummary.Add($"{sampleRow.OrganizationNodeTitleSnapshot}: {remainingForUnit - generatedForUnit} نفر");
+            }
+
+            if (generated.Count == 0)
+                throw new InvalidOperationException("برای سهمیه‌های باقیمانده، کارمند فعال و پاسخ‌نداده‌ای در واحدهای مربوط پیدا نشد.");
+
+            db.OrganizationalAttitudeResponses.AddRange(generated);
+            await db.SaveChangesAsync();
+
+            var totalAfterGeneration = existing.Count + generated.Count;
+            if (totalAfterGeneration >= period.SampleSize)
+                CloseForSampleCompletion(period);
+
+            period.UpdatedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            var detail = string.Join("؛ ", unitSummary);
+            var auditDetail = $"دسته تولید: {batchId} | تعداد تولید: {generated.Count} | مجموع پس از تولید: {totalAfterGeneration} از {period.SampleSize} | تفکیک: {detail}";
+            await audit.WriteAsync(
+                "تولید داده آزمایشی نگرش‌سنجی",
+                nameof(OrganizationalAttitudePeriod),
+                period.Id.ToString(),
+                auditDetail);
+
+            var message = $"تعداد {generated.Count} پاسخ آزمایشی برای دوره «{period.Title}» تولید شد. این پاسخ‌ها در سیستم با برچسب داده تولیدی مشخص هستند.";
+            if (shortageSummary.Count > 0 || totalAfterGeneration < period.SampleSize)
+                message += " بخشی از سهمیه به علت کافی نبودن کارکنان فعالِ پاسخ‌نداده تکمیل نشد: " +
+                    string.Join("؛ ", shortageSummary);
+            else
+                message += " حجم نمونه دوره تکمیل شد و دوره به‌صورت خودکار نهایی گردید.";
+            TempData["Success"] = message;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DbUpdateException or ArgumentException)
+        {
+            TempData["Error"] = ex is DbUpdateException
+                ? "تولید داده انجام نشد؛ ممکن است کارمندی هم‌زمان در دوره پاسخ ثبت کرده باشد. وضعیت دوره را دوباره بررسی کنید."
+                : ex.Message;
+        }
+
+        return RedirectToAction(nameof(Responses), new { periodId = id });
+    }
+
     [HttpGet]
     public async Task<IActionResult> EditResponse(int id)
     {
@@ -640,7 +847,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         var responses = await db.OrganizationalAttitudeResponses.AsNoTracking()
             .Where(x => x.PeriodId == periodId)
             .Include(x => x.Answers)
-            .OrderBy(x => x.FullNameSnapshot)
+            .OrderBy(x => x.OrganizationUnitSnapshot).ThenBy(x => x.SampleGroupTitleSnapshot).ThenBy(x => x.Id)
             .ToListAsync();
         var sampleRows = await db.OrganizationalAttitudeSampleSizeRows.AsNoTracking()
             .Where(x => x.PeriodId == periodId)
@@ -682,7 +889,7 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         var demographics = new[]
         {
             "سن", "جنسیت", "تحصیلات", "سابقه کار (سال)",
-            "واحد سازمانی", "واحد نمونه‌گیری", "شماره پرسنلی", "نام و نام خانوادگی"
+            "عنوان واحد سازمانی", "واحد نمونه‌گیری", "نوع پست", "منبع داده"
         };
         for (var c = 0; c < demographics.Length; c++)
         {
@@ -729,8 +936,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                 ws.Cell(row, 4).Value = response.ServiceYearsAtPeriodStart.Value;
             ws.Cell(row, 5).Value = response.OrganizationUnitSnapshot;
             ws.Cell(row, 6).Value = response.SampleGroupTitleSnapshot;
-            ws.Cell(row, 7).Value = response.PersonnelNumberSnapshot;
-            ws.Cell(row, 8).Value = response.FullNameSnapshot;
+            ws.Cell(row, 7).Value = GetPositionExportTitle(response);
+            ws.Cell(row, 8).Value = response.IsGenerated ? "تولیدی (آزمایشی)" : "ثبت‌شده توسط کارمند";
 
             var answerByKey = response.Answers.ToDictionary(
                 x => new ExportQuestion(x.QuestionId, x.QuestionCodeSnapshot,
@@ -873,15 +1080,128 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
         summary.Cell(8, 2).Value = period.SampleSize;
         summary.Cell(9, 1).Value = "تعداد واحدهای دارای سهمیه";
         summary.Cell(9, 2).Value = sampleRows.Count;
-        summary.Column(1).Width = 28;
+        summary.Cell(10, 1).Value = "تعداد پاسخ‌های تولیدی آزمایشی";
+        summary.Cell(10, 2).Value = responses.Count(x => x.IsGenerated);
+        summary.Column(1).Width = 32;
         summary.Column(2).Width = 55;
-        summary.Range(1, 1, 9, 1).Style.Font.Bold = true;
+        summary.Range(1, 1, 10, 1).Style.Font.Bold = true;
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         var fileName = $"organizational-attitude-{period.Code}.xlsx";
         return File(stream.ToArray(),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+
+    private static OrganizationalAttitudeSampleSizeRow? FindEmployeeSampleRow(
+        IEnumerable<OrganizationalAttitudeSampleSizeRow> rows,
+        OrganizationalAttitudeUnitPopulation employeeUnit)
+    {
+        var list = rows.ToList();
+        var byId = list.FirstOrDefault(x => x.OrganizationNodeId == employeeUnit.NodeId);
+        if (byId is not null) return byId;
+        if (!string.IsNullOrWhiteSpace(employeeUnit.Code))
+            return list.FirstOrDefault(x => string.Equals(
+                x.OrganizationNodeCodeSnapshot, employeeUnit.Code, StringComparison.OrdinalIgnoreCase));
+        return null;
+    }
+
+    private static string ResolvePositionRankTitle(
+        Employee employee,
+        IReadOnlyDictionary<int, string> rankById,
+        IReadOnlyList<string> activeRankTitles,
+        IReadOnlyDictionary<string, string> gradeByPositionTitle)
+    {
+        if (employee.PerformanceRankId is int rankId &&
+            rankById.TryGetValue(rankId, out var selectedRank) &&
+            !string.IsNullOrWhiteSpace(selectedRank))
+            return selectedRank;
+
+        var positionTitle = employee.PositionTitle?.Trim() ?? "";
+        if (!string.IsNullOrWhiteSpace(positionTitle))
+        {
+            var exact = activeRankTitles.FirstOrDefault(x =>
+                string.Equals(x, positionTitle, StringComparison.OrdinalIgnoreCase));
+            if (exact is not null) return exact;
+
+            if (gradeByPositionTitle.TryGetValue(positionTitle, out var grade))
+            {
+                var byGrade = activeRankTitles.FirstOrDefault(x =>
+                    string.Equals(x, grade, StringComparison.OrdinalIgnoreCase));
+                if (byGrade is not null) return byGrade;
+            }
+
+            var byPrefix = activeRankTitles.FirstOrDefault(x =>
+                positionTitle.StartsWith(x + " ", StringComparison.OrdinalIgnoreCase));
+            if (byPrefix is not null) return byPrefix;
+        }
+
+        return employee.OrganizationSection?.RankType
+            ?? employee.OrganizationDepartment?.RankType
+            ?? employee.OrganizationUnit?.RankType
+            ?? employee.OrganizationPosition?.RankType
+            ?? "";
+    }
+
+    private static int? CalculateAge(DateTime? birthDate, DateTime referenceDate)
+    {
+        if (!birthDate.HasValue || birthDate.Value.Date > referenceDate.Date) return null;
+        var age = referenceDate.Year - birthDate.Value.Year;
+        if (birthDate.Value.Date > referenceDate.Date.AddYears(-age)) age--;
+        return age >= 0 ? age : null;
+    }
+
+    private static decimal? CalculateServiceYears(DateTime? hireDate, DateTime referenceDate)
+    {
+        if (!hireDate.HasValue || hireDate.Value.Date > referenceDate.Date) return null;
+        return Math.Round((decimal)(referenceDate.Date - hireDate.Value.Date).TotalDays / 365.2425m, 2);
+    }
+
+    private static string OrganizationLabel(Employee employee)
+    {
+        var parts = new[]
+        {
+            employee.OrganizationUnit?.Title,
+            employee.OrganizationDepartment?.Title,
+            employee.OrganizationSection?.Title
+        }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
+        if (parts.Length == 0) return "نامشخص";
+        return LimitText(string.Join(" / ", parts), 500);
+    }
+
+    private static string LimitText(string? value, int maximumLength)
+    {
+        var normalized = (value ?? "").Trim();
+        return normalized.Length <= maximumLength ? normalized : normalized[..maximumLength];
+    }
+
+    private static void Shuffle<T>(IList<T> values)
+    {
+        for (var index = values.Count - 1; index > 0; index--)
+        {
+            var other = Random.Shared.Next(index + 1);
+            (values[index], values[other]) = (values[other], values[index]);
+        }
+    }
+
+    private static void CloseForSampleCompletion(OrganizationalAttitudePeriod period)
+    {
+        period.IsEnabled = false;
+        period.ClosedReason = "تکمیل حجم نمونه";
+        period.ClosedAtUtc = DateTime.UtcNow;
+    }
+
+    private static string GetPositionExportTitle(OrganizationalAttitudeResponse response)
+    {
+        if (response.PositionGroupCode is int code &&
+            OrganizationalAttitudeDemographicGroups.PositionTitles.TryGetValue(code, out var title))
+            return title;
+        if (!string.IsNullOrWhiteSpace(response.PositionRankTitleSnapshot))
+            return response.PositionRankTitleSnapshot;
+        return string.IsNullOrWhiteSpace(response.PositionTitleSnapshot)
+            ? "نامشخص"
+            : response.PositionTitleSnapshot;
     }
 
     private static bool TryDate(string? value, out DateTime date)

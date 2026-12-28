@@ -24,7 +24,7 @@
     else
     {
         <section class="oa-kpis">
-            <div class="oa-kpi"><span>تعداد شرکت‌کنندگان</span><strong>@Model.ResponseCount</strong><small>از حجم نمونه @Model.SampleSize نفر</small></div>
+            <div class="oa-kpi"><span>تعداد شرکت‌کنندگان</span><strong>@Model.ResponseCount</strong><small>از حجم نمونه @Model.SampleSize نفر · شامل @Model.GeneratedResponseCount داده تولیدی آزمایشی</small></div>
             <div class="oa-kpi"><span>درصد تحقق حجم نمونه</span><strong>@Model.CompletionPercent.ToString("N1")٪</strong><small>پاسخ‌های نهایی دوره</small></div>
             <div class="oa-kpi"><span>میانگین امتیاز کل</span><strong>@Model.AverageTotalScore.ToString("N2")</strong><small>مجموع امتیاز همه پرسش‌ها</small></div>
             <div class="oa-kpi"><span>میانگین نگرش سازمانی</span><strong>@Model.AverageTotalPercent.ToString("N1")٪</strong><small>@Model.TotalQuestionCount پرسش در نتایج</small></div>
@@ -69,7 +69,7 @@
             <section class="oa-card oa-dashboard-charts-section">
                 <div class="oa-admin-heading">
                     <div><h2>میانگین امتیاز کل بر اساس گروه‌های کارکنان و انواع پرسش</h2>
-                    <p>نمودارهای جمعیت‌شناختی بر اساس کدهای ذخیره‌شده هنگام ثبت پاسخ گروه‌بندی شده‌اند؛ در محور افقی عنوان گروه نمایش داده می‌شود. نمودار انواع پرسش نیز بر مبنای دسته‌بندی پرسش‌های دوره محاسبه شده است.</p></div>
+                    <p>نمودارها همه پاسخ‌های ثبت‌شده را شامل می‌شوند؛ پاسخ‌های آزمایشی تولیدشده نیز در محاسبات حضور دارند و تعداد آن‌ها در شاخص بالای صفحه مشخص شده است. نمودارهای جمعیت‌شناختی بر اساس کدهای ذخیره‌شده هنگام ثبت پاسخ گروه‌بندی شده‌اند.</p></div>
                 </div>
                 <div class="oa-dashboard-chart-grid">
                     <article class="oa-chart-card">

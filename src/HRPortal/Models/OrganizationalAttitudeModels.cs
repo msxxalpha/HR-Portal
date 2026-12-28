@@ -228,6 +228,8 @@ public class OrganizationalAttitudeResponse
     public int? GenderGroupCode { get; set; }
     [MaxLength(500)] public string OrganizationUnitSnapshot { get; set; } = "";
     public int TotalScore { get; set; }
+    public bool IsGenerated { get; set; }
+    public Guid? GenerationBatchId { get; set; }
     public DateTime SubmittedAtUtc { get; set; } = DateTime.UtcNow;
     public byte[] RowVersion { get; set; } = [];
     public ICollection<OrganizationalAttitudeAnswer> Answers { get; set; } = new List<OrganizationalAttitudeAnswer>();
@@ -345,6 +347,7 @@ public class OrganizationalAttitudeReportVm
     public List<OrganizationalAttitudePeriod> Periods { get; set; } = [];
     public OrganizationalAttitudePeriod? Period { get; set; }
     public int ResponseCount { get; set; }
+    public int GeneratedResponseCount { get; set; }
     public int SampleSize { get; set; }
     public decimal CompletionPercent { get; set; }
     public decimal AverageTotalScore { get; set; }

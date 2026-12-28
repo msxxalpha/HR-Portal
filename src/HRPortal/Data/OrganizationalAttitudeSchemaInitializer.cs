@@ -112,6 +112,8 @@ CREATE TABLE dbo.OrganizationalAttitudeResponses(
     GenderGroupCode int NULL,
     OrganizationUnitSnapshot nvarchar(500) NOT NULL,
     TotalScore int NOT NULL,
+    IsGenerated bit NOT NULL CONSTRAINT DF_OA_Responses_IsGenerated DEFAULT(0),
+    GenerationBatchId uniqueidentifier NULL,
     SubmittedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Responses_Submitted DEFAULT(SYSUTCDATETIME()),
     RowVersion rowversion NOT NULL,
     CONSTRAINT UQ_OA_Responses_PeriodEmployee UNIQUE(PeriodId,EmployeeId),
@@ -142,6 +144,12 @@ IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenderGroupCode') IS NUL
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD GenderGroupCode int NULL;
 IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_OA_Responses_SampleSizeRow')
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD CONSTRAINT FK_OA_Responses_SampleSizeRow FOREIGN KEY(SampleSizeRowId) REFERENCES dbo.OrganizationalAttitudeSampleSizeRows(Id) ON DELETE SET NULL;",
+            @"IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'IsGenerated') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD IsGenerated bit NOT NULL CONSTRAINT DF_OA_Responses_IsGenerated_Migration DEFAULT(0) WITH VALUES;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenerationBatchId') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD GenerationBatchId uniqueidentifier NULL;
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_Generated')
+    CREATE INDEX IX_OA_Responses_Period_Generated ON dbo.OrganizationalAttitudeResponses(PeriodId,IsGenerated);",
             @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
 CREATE TABLE dbo.OrganizationalAttitudeAnswers(
     Id int IDENTITY(1,1) NOT NULL CONSTRAINT PK_OrganizationalAttitudeAnswers PRIMARY KEY,
@@ -224,6 +232,9 @@ IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'AgeGroupCode') IS NULL O
    COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL OR
    COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionRankTitleSnapshot') IS NULL
     THROW 51129, N'OrganizationalAttitudeResponses demographic classification columns are missing.', 1;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'IsGenerated') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenerationBatchId') IS NULL
+    THROW 51130, N'OrganizationalAttitudeResponses generated-data columns are missing.', 1;
 IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
     THROW 51125, N'OrganizationalAttitudeAnswers table is missing.', 1;
 IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriodExtensions',N'U') IS NULL

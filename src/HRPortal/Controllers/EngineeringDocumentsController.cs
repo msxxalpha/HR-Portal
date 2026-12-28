@@ -366,10 +366,10 @@ public sealed class EngineeringDocumentsController(
             if (document is null) return UploadError(nodeId, "مستند انتخاب‌شده متعلق به این گره نیست یا پیدا نشد.");
         }
 
-        var isUnpublishedDraftEdit = document is not null && !document.IsPublished && !document.HasBeenPublished;
+        var isUnpublishedDraftEdit = document is not null && !document.IsPublished;
         var hasNewFile = file is { Length: > 0 };
         if (!hasNewFile && !isUnpublishedDraftEdit)
-            return UploadError(nodeId, "برای ثبت مستند یا بارگذاری نسخه جدید، انتخاب فایل PDF الزامی است. فقط پیش‌نویسی که تاکنون منتشر نشده باشد بدون فایل قابل ویرایش است.");
+            return UploadError(nodeId, "برای ثبت مستند یا بارگذاری نسخه جدید، انتخاب فایل PDF الزامی است. فقط مستندی که در حال حاضر منتشر نشده باشد بدون فایل قابل ویرایش است.");
 
         var relatedProductTitle = "";
         if (!string.IsNullOrWhiteSpace(relatedProductCode))

@@ -394,7 +394,8 @@
                 doc.documentNumber, doc.revisionLabel, doc.publishDate, doc.versionNumber,
                 publishState, "بارگذاری نسخه جدید سوابق نسخه‌ها",
                 doc.isPublished && doc.isActive ? "غیرفعال‌سازی" : "",
-                !doc.isPublished && !doc.hasBeenPublished ? "ویرایش پیش‌نویس حذف پیش‌نویس" : ""
+                !doc.isPublished ? "ویرایش پیش‌نویس" : "",
+                !doc.isPublished && !doc.hasBeenPublished ? "حذف پیش‌نویس" : ""
             ].join(" ").toLocaleLowerCase();
             return !term || searchable.includes(term);
         });
@@ -426,7 +427,7 @@
             ].forEach(value => row.appendChild(create("td","",value)));
 
             const actions = create("td","engineering-row-actions");
-            if (!doc.isPublished && !doc.hasBeenPublished && doc.isActive) {
+            if (!doc.isPublished && doc.isActive) {
                 const editDraft = create("button","btn btn-outline btn-sm","ویرایش پیش‌نویس");
                 editDraft.type = "button";
                 editDraft.addEventListener("click",() => openDocumentModal(doc, true));

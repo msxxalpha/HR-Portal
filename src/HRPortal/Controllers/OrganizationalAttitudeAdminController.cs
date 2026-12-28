@@ -631,6 +631,8 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
                         continue;
 
                     var positionTitle = (employee.PositionTitle ?? "").Trim();
+                    if (string.IsNullOrWhiteSpace(positionTitle))
+                        positionTitle = (employee.OrganizationPosition?.Title ?? "").Trim();
                     var positionRankTitle = ResolvePositionRankTitle(
                         employee, rankById, activeRankTitles, gradeByPositionTitle);
                     var age = CalculateAge(employee.BirthDate, periodStart);
@@ -1194,14 +1196,14 @@ public class OrganizationalAttitudeAdminController(HRPortalDbContext db, AuditSe
 
     private static string GetPositionExportTitle(OrganizationalAttitudeResponse response)
     {
+        if (!string.IsNullOrWhiteSpace(response.PositionTitleSnapshot))
+            return response.PositionTitleSnapshot;
+        if (!string.IsNullOrWhiteSpace(response.PositionRankTitleSnapshot))
+            return response.PositionRankTitleSnapshot;
         if (response.PositionGroupCode is int code &&
             OrganizationalAttitudeDemographicGroups.PositionTitles.TryGetValue(code, out var title))
             return title;
-        if (!string.IsNullOrWhiteSpace(response.PositionRankTitleSnapshot))
-            return response.PositionRankTitleSnapshot;
-        return string.IsNullOrWhiteSpace(response.PositionTitleSnapshot)
-            ? "نامشخص"
-            : response.PositionTitleSnapshot;
+        return "نامشخص";
     }
 
     private static bool TryDate(string? value, out DateTime date)

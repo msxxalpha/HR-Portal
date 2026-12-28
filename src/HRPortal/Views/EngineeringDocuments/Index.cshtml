@@ -92,7 +92,7 @@
     </form>
 </section>
 
-<section class="card">
+<section class="card" id="engineeringDocumentResults">
     <div class="section-head">
         <div><h3>فهرست مستندات فعال</h3><span class="muted">نمایش آخرین نسخه فعال هر مستند؛ نسخه‌های پیشین در آرشیو مدیریتی حفظ می‌شوند.</span></div>
         <span class="engineering-result-count">@Model.TotalCount مستند</span>
@@ -146,10 +146,66 @@
     const form = document.getElementById("engineeringDocumentFilters");
     const search = document.getElementById("documentSearch");
     if (!form || !search) return;
+
     let handle = 0;
+    let activeRequest = null;
+
+    async function refreshResults() {
+        const results = document.getElementById("engineeringDocumentResults");
+        if (!results) return;
+
+        const selectionStart = search.selectionStart;
+        const selectionEnd = search.selectionEnd;
+        const params = new URLSearchParams(new FormData(form));
+        params.set("page", "1");
+        const targetUrl = form.action + "?" + params.toString();
+
+        if (activeRequest) activeRequest.abort();
+        activeRequest = new AbortController();
+        form.setAttribute("aria-busy", "true");
+        results.setAttribute("aria-busy", "true");
+
+        try {
+            const response = await fetch(targetUrl, {
+                credentials: "same-origin",
+                cache: "no-store",
+                headers: { "X-Requested-With": "XMLHttpRequest" },
+                signal: activeRequest.signal
+            });
+            if (!response.ok) throw new Error("به‌روزرسانی فهرست مستندات ناموفق بود.");
+
+            const html = await response.text();
+            const parsed = new DOMParser().parseFromString(html, "text/html");
+            const replacement = parsed.getElementById("engineeringDocumentResults");
+            const current = document.getElementById("engineeringDocumentResults");
+            if (!replacement || !current) {
+                window.location.assign(targetUrl);
+                return;
+            }
+
+            current.replaceWith(replacement);
+            history.replaceState(null, "", targetUrl);
+            search.focus({ preventScroll: true });
+            if (selectionStart !== null && selectionEnd !== null)
+                search.setSelectionRange(selectionStart, selectionEnd);
+        } catch (error) {
+            if (error.name !== "AbortError")
+                console.error("Engineering document quick search failed:", error);
+        } finally {
+            form.removeAttribute("aria-busy");
+            document.getElementById("engineeringDocumentResults")?.removeAttribute("aria-busy");
+        }
+    }
+
     search.addEventListener("input", () => {
         window.clearTimeout(handle);
-        handle = window.setTimeout(() => form.requestSubmit(), 400);
+        handle = window.setTimeout(refreshResults, 350);
+    });
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        window.clearTimeout(handle);
+        refreshResults();
     });
 })();
 </script>

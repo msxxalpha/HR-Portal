@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Globalization;
 using HRPortal.Models;
 using PDFtoImage;
@@ -36,10 +37,9 @@ public sealed record EngineeringDocumentImageSet(string Token, int PageCount);
 
 public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environment)
 {
-    private const int MaximumPages = 100;
-    private const long MaximumPagePixels = 30_000_000;
     private static readonly TimeSpan MaximumAge = TimeSpan.FromHours(4);
     private readonly string _root = Path.Combine(environment.ContentRootPath, "App_Data", "EngineeringDocumentTemp");
+    private readonly string _vazirFontPath = Path.Combine(environment.WebRootPath, "fonts", "Vazir-Regular.ttf");
 
     public async Task<EngineeringDocumentImageSet> CreateAsync(
         byte[] pdfContent, int documentId, string ownerKey, string watermark,
@@ -62,18 +62,17 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromMinutes(3));
+            timeout.CancelAfter(TimeSpan.FromMinutes(30));
 
             // PDFium reads the database BLOB directly from memory. No PDF file is
             // staged on disk and no external executable (such as pdftoppm) is needed.
             var pageCount = await Task.Run(() => Conversion.GetPageCount(pdfContent), timeout.Token);
             if (pageCount <= 0)
                 throw new InvalidDataException("فایل PDF هیچ صفحه قابل نمایشی ندارد.");
-            if (pageCount > MaximumPages)
-                throw new InvalidDataException($"تعداد صفحات مستند نمی‌تواند بیشتر از {MaximumPages} صفحه باشد.");
-
             var pageIndex = 0;
-            var renderOptions = new RenderOptions(Dpi: 120, UseTiling: true);
+            // Render at 200 DPI so fine drawing annotations remain legible when zoomed.
+            // UseTiling keeps PDFium's intermediate rendering memory bounded for wide pages.
+            var renderOptions = new RenderOptions(Dpi: 200, UseTiling: true);
             await foreach (var renderedPage in Conversion.ToImagesAsync(
                 pdfContent,
                 Enumerable.Range(0, pageCount),
@@ -83,9 +82,6 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
                 using (renderedPage)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
-                    if ((long)renderedPage.Width * renderedPage.Height > MaximumPagePixels)
-                        throw new InvalidDataException("ابعاد یکی از صفحات مستند از حد مجاز بیشتر است.");
-
                     using var encoded = new MemoryStream();
                     if (!renderedPage.Encode(encoded, SKEncodedImageFormat.Png, 100))
                         throw new InvalidDataException("تبدیل صفحه PDF به تصویر PNG ناموفق بود.");
@@ -130,9 +126,9 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
 
     public string GetPagePath(string ownerKey, string token, int page)
     {
-        if (!Guid.TryParseExact(token, "N", out _) || page < 0 || page >= MaximumPages)
+        if (!Guid.TryParseExact(token, "N", out _) || page < 0)
             throw new ArgumentException("شناسه تصویر یا شماره صفحه نامعتبر است.");
-        return Path.Combine(_root, ownerKey, token, $"page-{page + 1:000}.png");
+        return Path.Combine(_root, ownerKey, token, $"page-{page + 1:D8}.png");
     }
 
     public bool TryGetIdentity(string ownerKey, string token, out int documentId, out int? versionId)
@@ -233,7 +229,7 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
         }
     }
 
-    private static void DrawWatermark(Graphics graphics, int width, int height, string watermark)
+    private void DrawWatermark(Graphics graphics, int width, int height, string watermark)
     {
         var label = (watermark ?? "کاربر سامانه") + " | " + DateTime.Now.ToString("yyyy/MM/dd HH:mm");
         using var font = new Font("Tahoma", Math.Max(18f, width / 55f), FontStyle.Bold, GraphicsUnit.Pixel);
@@ -250,9 +246,32 @@ public sealed class EngineeringDocumentImageStore(IWebHostEnvironment environmen
         using var footerBrush = new SolidBrush(Color.FromArgb(100, 85, 96, 108));
         using var footerBackground = new SolidBrush(Color.FromArgb(30, 255, 255, 255));
         var footer = graphics.MeasureString(label, footerFont);
-        var footerY = Math.Max(0, height - footer.Height - 16);
+        var footerY = Math.Max(0, height - footer.Height - 54);
         graphics.FillRectangle(footerBackground, 8, footerY, width - 16, footer.Height + 8);
         graphics.DrawString(label, footerFont, footerBrush, 12, footerY + 4);
+
+        // A fixed engineering document stamp is burned into every generated page.
+        // Load the bundled Vazir font privately so IIS does not require a machine-wide install.
+        using var privateFonts = new PrivateFontCollection();
+        FontFamily stampFamily;
+        if (File.Exists(_vazirFontPath))
+        {
+            privateFonts.AddFontFile(_vazirFontPath);
+            stampFamily = privateFonts.Families[0];
+        }
+        else
+        {
+            stampFamily = new FontFamily("Tahoma");
+        }
+
+        using var stampFont = new Font(stampFamily, 12f, FontStyle.Regular, GraphicsUnit.Point);
+        using var stampBrush = new SolidBrush(Color.ForestGreen);
+        const string stampText = "مهر سبز معتبر";
+        var stampSize = graphics.MeasureString(stampText, stampFont);
+        var stampX = Math.Max(0f, (width - stampSize.Width) / 2f);
+        var stampY = Math.Max(0f, height - stampSize.Height - 10f);
+        graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+        graphics.DrawString(stampText, stampFont, stampBrush, stampX, stampY);
     }
 
     private static void TryDeleteDirectory(string path)

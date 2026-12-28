@@ -136,11 +136,12 @@
                 <label class="wide">شرح / توضیحات
                     <textarea name="description" id="documentDescription" maxlength="2000" rows="3"></textarea>
                 </label>
-                <label class="wide">فایل PDF *
+                <label class="wide" id="documentFileField">
+                    <span id="documentFileCaption">فایل PDF *</span>
                     <input type="file" name="file" id="documentFile" accept=".pdf,application/pdf" required />
-                    <small class="muted">حداکثر حجم فایل ۳۵ مگابایت است. سند پس از ثبت در وضعیت «انتشار نیافته» قرار می‌گیرد؛ بارگذاری نسخه جدید، نسخه قبلی را غیرفعال و سند را برای انتشار مجدد آماده می‌کند.</small>
+                    <small class="muted" id="documentFileHint">حداکثر حجم فایل ۳۵ مگابایت است. سند پس از ثبت در وضعیت «انتشار نیافته» قرار می‌گیرد؛ بارگذاری نسخه جدید، نسخه قبلی را غیرفعال و سند را برای انتشار مجدد آماده می‌کند.</small>
                 </label>
-                <label class="wide">یادداشت تغییرات این نسخه
+                <label class="wide" id="documentChangeNoteField">یادداشت تغییرات این نسخه
                     <input name="changeNote" id="documentChangeNote" maxlength="500" placeholder="مثلاً اصلاح ابعاد سوراخ‌کاری طبق ECN-..." />
                 </label>
             </div>
@@ -393,7 +394,7 @@
                 doc.documentNumber, doc.revisionLabel, doc.publishDate, doc.versionNumber,
                 publishState, "بارگذاری نسخه جدید سوابق نسخه‌ها",
                 doc.isPublished && doc.isActive ? "غیرفعال‌سازی" : "",
-                !doc.isPublished && !doc.hasBeenPublished ? "حذف پیش‌نویس" : ""
+                !doc.isPublished && !doc.hasBeenPublished ? "ویرایش پیش‌نویس حذف پیش‌نویس" : ""
             ].join(" ").toLocaleLowerCase();
             return !term || searchable.includes(term);
         });
@@ -425,6 +426,12 @@
             ].forEach(value => row.appendChild(create("td","",value)));
 
             const actions = create("td","engineering-row-actions");
+            if (!doc.isPublished && !doc.hasBeenPublished && doc.isActive) {
+                const editDraft = create("button","btn btn-outline btn-sm","ویرایش پیش‌نویس");
+                editDraft.type = "button";
+                editDraft.addEventListener("click",() => openDocumentModal(doc, true));
+                actions.appendChild(editDraft);
+            }
             const version = create("button","btn btn-outline btn-sm","بارگذاری نسخه جدید");
             version.type = "button";
             version.disabled = !leaf(selectedNodeId);
@@ -583,13 +590,24 @@
         } catch(ex) { alert(ex.message); }
     }
 
-    function openDocumentModal(doc) {
+    function openDocumentModal(doc, editDraft = false) {
         if (!selectedNodeId || !leaf(selectedNodeId)) return alert("بارگذاری مستند فقط در گره انتهایی مجاز است.");
         $("documentUploadForm").reset();
+        $("documentUploadForm").dataset.mode = editDraft ? "edit-draft" : "upload";
         $("documentNodeId").value = selectedNodeId;
         $("documentId").value = doc ? doc.id : 0;
-        $("documentModalTitle").textContent = doc ? "بارگذاری نسخه جدید مستند" : "بارگذاری مستند مهندسی";
-        $("saveDocumentButton").textContent = doc ? "ثبت نسخه جدید" : "ثبت مستند و فایل";
+        $("documentModalTitle").textContent = editDraft
+            ? "ویرایش پیش‌نویس مستند"
+            : doc ? "بارگذاری نسخه جدید مستند" : "بارگذاری مستند مهندسی";
+        $("saveDocumentButton").textContent = editDraft
+            ? "ذخیره ویرایش"
+            : doc ? "ثبت نسخه جدید" : "ثبت مستند و فایل";
+        $("documentFile").required = !editDraft;
+        $("documentFileCaption").textContent = editDraft ? "فایل PDF جدید (اختیاری)" : "فایل PDF *";
+        $("documentFileHint").textContent = editDraft
+            ? "برای ویرایش مشخصات، فایل را انتخاب نکنید؛ در صورت انتخاب فایل، یک نسخه جدید ثبت می‌شود."
+            : "حداکثر حجم فایل ۳۵ مگابایت است. بارگذاری نسخه جدید، نسخه قبلی را غیرفعال و سند را برای انتشار مجدد آماده می‌کند.";
+        $("documentChangeNoteField").hidden = editDraft;
         $("documentTitle").value = doc ? doc.title : "";
         $("documentTypeId").value = doc ? String(doc.typeId) : "";
         $("relatedProductCode").value = doc ? (doc.relatedProductCode || "") : "";
@@ -604,10 +622,15 @@
         $("documentEffectiveDate").value = doc ? doc.effectiveDate : "";
         $("documentKeywords").value = doc ? (doc.keywords || "") : "";
         $("documentDescription").value = doc ? (doc.description || "") : "";
-        $("documentChangeNote").value = doc ? "بارگذاری نسخه جدید" : "";
+        $("documentChangeNote").value = doc && !editDraft ? "بارگذاری نسخه جدید" : "";
         $("documentFile").value = "";
         $("engineeringDocumentModal").classList.remove("hidden");
     }
+
+    $("documentFile").addEventListener("change", () => {
+        if ($("documentUploadForm").dataset.mode === "edit-draft")
+            $("documentChangeNoteField").hidden = !$("documentFile").files.length;
+    });
 
     let productLookupItems = null;
     let productLookupPromise = null;

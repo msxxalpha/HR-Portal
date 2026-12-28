@@ -359,15 +359,17 @@ public sealed class EngineeringDocumentsController(
             return UploadError(nodeId, "بارگذاری مستند فقط در آخرین گره هر شاخه مجاز است.");
         if (!await db.EngineeringDocumentTypes.AnyAsync(x => x.Id == typeId && x.IsActive))
             return UploadError(nodeId, "نوع مستند معتبر و فعال را انتخاب کنید.");
-        if (file is null || file.Length == 0)
-            return UploadError(nodeId, "انتخاب فایل PDF الزامی است.");
-
         EngineeringDocument? document = null;
         if (documentId > 0)
         {
             document = await db.EngineeringDocuments.FirstOrDefaultAsync(x => x.Id == documentId && x.NodeId == nodeId);
             if (document is null) return UploadError(nodeId, "مستند انتخاب‌شده متعلق به این گره نیست یا پیدا نشد.");
         }
+
+        var isUnpublishedDraftEdit = document is not null && !document.IsPublished && !document.HasBeenPublished;
+        var hasNewFile = file is { Length: > 0 };
+        if (!hasNewFile && !isUnpublishedDraftEdit)
+            return UploadError(nodeId, "برای ثبت مستند یا بارگذاری نسخه جدید، انتخاب فایل PDF الزامی است. فقط پیش‌نویسی که تاکنون منتشر نشده باشد بدون فایل قابل ویرایش است.");
 
         var relatedProductTitle = "";
         if (!string.IsNullOrWhiteSpace(relatedProductCode))
@@ -394,14 +396,17 @@ public sealed class EngineeringDocumentsController(
             }
         }
 
-        byte[] pdfContent;
-        try
+        byte[]? pdfContent = null;
+        if (hasNewFile)
         {
-            pdfContent = await fileStore.ReadPdfAsync(file, HttpContext.RequestAborted);
-        }
-        catch (Exception exception) when (exception is InvalidDataException or IOException)
-        {
-            return UploadError(nodeId, exception.Message);
+            try
+            {
+                pdfContent = await fileStore.ReadPdfAsync(file!, HttpContext.RequestAborted);
+            }
+            catch (Exception exception) when (exception is InvalidDataException or IOException)
+            {
+                return UploadError(nodeId, exception.Message);
+            }
         }
 
         try
@@ -437,47 +442,57 @@ public sealed class EngineeringDocumentsController(
 
             await db.SaveChangesAsync(HttpContext.RequestAborted);
 
-            var previousVersions = await db.EngineeringDocumentVersions
-                .Where(x => x.EngineeringDocumentId == document.Id && x.IsCurrent)
-                .ToListAsync(HttpContext.RequestAborted);
-            foreach (var previous in previousVersions) previous.IsCurrent = false;
-            if (previousVersions.Count > 0)
-                await db.SaveChangesAsync(HttpContext.RequestAborted);
-
-            var nextVersion = (await db.EngineeringDocumentVersions
-                .Where(x => x.EngineeringDocumentId == document.Id)
-                .Select(x => (int?)x.VersionNumber)
-                .MaxAsync(HttpContext.RequestAborted) ?? 0) + 1;
-
-            var originalName = (file.FileName ?? "document.pdf").Replace('\\', '/').Split('/').Last();
-            if (originalName.Length > 260) originalName = originalName[^260..];
-            db.EngineeringDocumentVersions.Add(new EngineeringDocumentVersion
+            var previousVersions = new List<EngineeringDocumentVersion>();
+            int? nextVersion = null;
+            string? originalName = null;
+            if (pdfContent is not null)
             {
-                EngineeringDocumentId = document.Id,
-                VersionNumber = nextVersion,
-                PdfContent = pdfContent,
-                Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdfContent)),
-                OriginalFileName = originalName,
-                ContentType = "application/pdf",
-                FileSize = file.Length,
-                IsCurrent = true,
-                UploadedAtUtc = DateTime.UtcNow,
-                UploadedByName = actorName,
-                UploadedByPersonnelNumber = personnelNumber,
-                ChangeNote = changeNote
-            });
+                previousVersions = await db.EngineeringDocumentVersions
+                    .Where(x => x.EngineeringDocumentId == document.Id && x.IsCurrent)
+                    .ToListAsync(HttpContext.RequestAborted);
+                foreach (var previous in previousVersions) previous.IsCurrent = false;
+
+                nextVersion = (await db.EngineeringDocumentVersions
+                    .Where(x => x.EngineeringDocumentId == document.Id)
+                    .Select(x => (int?)x.VersionNumber)
+                    .MaxAsync(HttpContext.RequestAborted) ?? 0) + 1;
+
+                originalName = (file!.FileName ?? "document.pdf").Replace('\\', '/').Split('/').Last();
+                if (originalName.Length > 260) originalName = originalName[^260..];
+                db.EngineeringDocumentVersions.Add(new EngineeringDocumentVersion
+                {
+                    EngineeringDocumentId = document.Id,
+                    VersionNumber = nextVersion.Value,
+                    PdfContent = pdfContent,
+                    Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(pdfContent)),
+                    OriginalFileName = originalName,
+                    ContentType = "application/pdf",
+                    FileSize = file.Length,
+                    IsCurrent = true,
+                    UploadedAtUtc = DateTime.UtcNow,
+                    UploadedByName = actorName,
+                    UploadedByPersonnelNumber = personnelNumber,
+                    ChangeNote = changeNote
+                });
+            }
 
             await db.SaveChangesAsync(HttpContext.RequestAborted);
             await transaction.CommitAsync(HttpContext.RequestAborted);
 
-            // Revoke image-page tokens created from the previous published version.
-            imageStore.DeleteForDocuments([document.Id]);
-            var action = nextVersion > 1 ? "بارگذاری نسخه جدید مستند مهندسی" : "بارگذاری پیش‌نویس مستند مهندسی";
+            if (pdfContent is not null)
+                imageStore.DeleteForDocuments([document.Id]);
+
+            var action = nextVersion.HasValue
+                ? nextVersion.Value > 1 ? "بارگذاری نسخه جدید مستند مهندسی" : "بارگذاری پیش‌نویس مستند مهندسی"
+                : "ویرایش اطلاعات پیش‌نویس مستند مهندسی";
+            var versionDescription = nextVersion.HasValue ? "V" + nextVersion.Value : "نسخه جاری بدون تغییر";
             await audit.WriteAsync(action, nameof(EngineeringDocument), document.Id.ToString(),
-                $"عنوان: {title} | محصول/قطعه: {(string.IsNullOrWhiteSpace(relatedProductCode) ? "—" : relatedProductCode + " - " + relatedProductTitle)} | نسخه جاری: {nextVersion} | فایل: {originalName} | نسخه‌های قبلی غیرفعال‌شده: {previousVersions.Count}");
-            TempData["Success"] = nextVersion > 1
-                ? "نسخه جدید ثبت شد؛ نسخه قبلی غیرفعال و مستند تا انتشار نسخه جدید از فهرست مشاهده خارج شد."
-                : "مستند با وضعیت «انتشار نیافته» ثبت شد و پس از انتشار در فهرست مشاهده قرار می‌گیرد.";
+                $"عنوان: {title} | محصول/قطعه: {(string.IsNullOrWhiteSpace(relatedProductCode) ? "—" : relatedProductCode + " - " + relatedProductTitle)} | نسخه جاری: {versionDescription} | فایل: {originalName ?? "بدون تغییر"} | نسخه‌های قبلی غیرفعال‌شده: {previousVersions.Count}");
+            TempData["Success"] = nextVersion.HasValue
+                ? nextVersion.Value > 1
+                    ? "نسخه جدید ثبت شد؛ نسخه قبلی غیرفعال و مستند تا انتشار نسخه جدید از فهرست مشاهده خارج شد."
+                    : "مستند با وضعیت «انتشار نیافته» ثبت شد و پس از انتشار در فهرست مشاهده قرار می‌گیرد."
+                : "مشخصات پیش‌نویس ذخیره شد؛ فایل PDF و نسخه جاری بدون تغییر باقی ماند.";
             return RedirectToAction(nameof(Manage), new { nodeId });
         }
         catch (Exception exception)

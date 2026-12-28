@@ -13,19 +13,36 @@
 <title>@Model.Title</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e9edf2;color:#263746;font-family:Tahoma,Arial,sans-serif}
-.viewer-head{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #d9e0e7;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
-.viewer-head small{color:#687888}.pages{max-width:1100px;margin:16px auto;padding:0 12px}
-.page{display:block;width:100%;height:auto;margin:0 auto 16px;background:#fff;box-shadow:0 2px 12px #172b3a22;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}
+.viewer-head{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #d9e0e7;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.viewer-head small{color:#687888}
+.viewer-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.viewer-controls button{border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#173b60;padding:7px 11px;font:inherit;font-size:12px;cursor:pointer}
+.viewer-controls button:hover{background:#eaf1f6}
+.viewer-controls span{min-width:52px;text-align:center;font-size:12px;color:#526373}
+.pages{width:100%;max-width:none;margin:16px 0;padding:0 12px}
+.page-frame{width:100%;max-width:100%;overflow-x:auto;overflow-y:hidden;direction:ltr;margin:0 auto 16px;padding-bottom:7px;background:#fff;box-shadow:0 2px 12px #172b3a22}
+.page{display:block;width:auto;max-width:none;height:auto;margin:0 auto;user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none}
 .notice{padding:8px 16px;text-align:center;color:#596b7b;font-size:12px}
 @@media print{body{display:none!important}}
 </style>
 </head>
 <body>
-<header class="viewer-head"><strong>@Model.Title</strong><small>تعداد صفحات: @Model.PageCount</small></header>
+<header class="viewer-head">
+ <strong>@Model.Title</strong>
+ <div class="viewer-controls" aria-label="کنترل اندازه نمایش صفحات">
+  <button type="button" id="zoomOut" aria-label="کوچک‌نمایی">−</button>
+  <span id="zoomLevel">۱۰۰٪</span>
+  <button type="button" id="zoomIn" aria-label="بزرگ‌نمایی">＋</button>
+  <button type="button" id="zoomFit">متناسب با عرض</button>
+  <small>تعداد صفحات: @Model.PageCount</small>
+ </div>
+</header>
 <main class="pages" oncontextmenu="return false">
 @for (var page = 0; page < Model.PageCount; page++)
 {
-<img class="page" draggable="false" alt="صفحه @(page + 1)" src="@($"{Model.PageUrl}{(Model.PageUrl.Contains('?') ? '&' : '?')}token={Model.Token}&page={page}")" />
+ <div class="page-frame">
+  <img class="page" draggable="false" loading="lazy" decoding="async" alt="صفحه @(page + 1)" src="@($"{Model.PageUrl}{(Model.PageUrl.Contains('?') ? '&' : '?')}token={Model.Token}&page={page}")" />
+ </div>
 }
 </main>
 <div class="notice">این گزارش محرمانه است. تصاویر دارای نشان هویت کاربر هستند.</div>
@@ -34,7 +51,28 @@
  const closeUrl=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.CloseUrl));
  const token=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Token));
  const csrf=document.querySelector('meta[name="csrf-token"]').content;
+ const images=Array.from(document.querySelectorAll(".page"));
+ const zoomLabel=document.getElementById("zoomLevel");
+ let zoom=1;
  let closed=false;
+
+ const applyImageSize=img=>{
+  if(!img.naturalWidth)return;
+  const frame=img.closest(".page-frame");
+  const available=Math.max(280,(frame?.clientWidth||window.innerWidth)-24);
+  const fitScale=Math.min(1,available/img.naturalWidth);
+  img.style.width=Math.max(1,Math.round(img.naturalWidth*fitScale*zoom))+"px";
+ };
+ const applyZoom=()=>{
+  images.forEach(applyImageSize);
+  if(zoomLabel)zoomLabel.textContent=Math.round(zoom*100).toLocaleString("fa-IR")+"٪";
+ };
+ images.forEach(img=>img.addEventListener("load",()=>applyImageSize(img)));
+ document.getElementById("zoomIn")?.addEventListener("click",()=>{zoom=Math.min(4,zoom*1.25);applyZoom()});
+ document.getElementById("zoomOut")?.addEventListener("click",()=>{zoom=Math.max(.25,zoom/1.25);applyZoom()});
+ document.getElementById("zoomFit")?.addEventListener("click",()=>{zoom=1;applyZoom()});
+ window.addEventListener("resize",applyZoom);
+
  const closeReport=()=>{
   if(closed)return; closed=true;
   const body=new URLSearchParams({token,__RequestVerificationToken:csrf});

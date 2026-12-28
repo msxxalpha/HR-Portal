@@ -216,6 +216,7 @@ public class OrganizationalAttitudeResponse
     [MaxLength(20)] public string GenderSnapshot { get; set; } = "";
     [MaxLength(100)] public string? EducationLevelSnapshot { get; set; }
     [MaxLength(300)] public string PositionTitleSnapshot { get; set; } = "";
+    [MaxLength(100)] public string PositionRankTitleSnapshot { get; set; } = "";
     public int? AgeAtPeriodStart { get; set; }
     public decimal? ServiceYearsAtPeriodStart { get; set; }
     public int? AgeGroupCode { get; set; }

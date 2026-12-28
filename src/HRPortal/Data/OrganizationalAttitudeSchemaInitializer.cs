@@ -102,6 +102,7 @@ CREATE TABLE dbo.OrganizationalAttitudeResponses(
     GenderSnapshot nvarchar(20) NOT NULL,
     EducationLevelSnapshot nvarchar(100) NULL,
     PositionTitleSnapshot nvarchar(300) NOT NULL CONSTRAINT DF_OA_Responses_PositionTitle DEFAULT(N''),
+    PositionRankTitleSnapshot nvarchar(100) NOT NULL CONSTRAINT DF_OA_Responses_PositionRankTitle DEFAULT(N''),
     AgeAtPeriodStart int NULL,
     ServiceYearsAtPeriodStart decimal(9,2) NULL,
     AgeGroupCode int NULL,
@@ -127,6 +128,8 @@ IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'SampleGroupTitleSnapshot
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD SampleGroupTitleSnapshot nvarchar(500) NOT NULL CONSTRAINT DF_OA_Responses_SampleGroupTitle_Migration DEFAULT(N'');
 IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD PositionTitleSnapshot nvarchar(300) NOT NULL CONSTRAINT DF_OA_Responses_PositionTitle_Migration DEFAULT(N'');
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionRankTitleSnapshot') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD PositionRankTitleSnapshot nvarchar(100) NOT NULL CONSTRAINT DF_OA_Responses_PositionRankTitle_Migration DEFAULT(N'');
 IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'AgeGroupCode') IS NULL
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD AgeGroupCode int NULL;
 IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'EducationGroupCode') IS NULL
@@ -218,7 +221,8 @@ IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'AgeGroupCode') IS NULL O
    COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'ServiceYearsGroupCode') IS NULL OR
    COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionGroupCode') IS NULL OR
    COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenderGroupCode') IS NULL OR
-   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionRankTitleSnapshot') IS NULL
     THROW 51129, N'OrganizationalAttitudeResponses demographic classification columns are missing.', 1;
 IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
     THROW 51125, N'OrganizationalAttitudeAnswers table is missing.', 1;

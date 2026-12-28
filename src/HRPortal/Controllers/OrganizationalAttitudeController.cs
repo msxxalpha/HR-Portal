@@ -217,6 +217,7 @@ public class OrganizationalAttitudeController(
             var periodStart = period.PeriodStartDate.Date;
             var age = CalculateAge(employee.BirthDate, periodStart);
             var serviceYears = CalculateServiceYears(employee.HireDate, periodStart);
+            var positionRankTitle = await ResolvePositionRankTitleAsync(employee);
             var response = new OrganizationalAttitudeResponse
             {
                 PeriodId = period.Id,
@@ -228,13 +229,15 @@ public class OrganizationalAttitudeController(
                 FullNameSnapshot = $"{employee.FirstName} {employee.LastName}".Trim(),
                 GenderSnapshot = employee.Gender,
                 EducationLevelSnapshot = employee.EducationLevel,
-                PositionTitleSnapshot = (employee.PositionTitle ?? "").Trim(),
+                PositionTitleSnapshot = (employee.PositionTitle ?? "").Trim()[..Math.Min(300, (employee.PositionTitle ?? "").Trim().Length)],
+                PositionRankTitleSnapshot = positionRankTitle ?? "",
                 AgeAtPeriodStart = age,
                 ServiceYearsAtPeriodStart = serviceYears,
                 AgeGroupCode = OrganizationalAttitudeDemographicGroups.GetAgeCode(age),
                 EducationGroupCode = OrganizationalAttitudeDemographicGroups.GetEducationCode(employee.EducationLevel),
                 ServiceYearsGroupCode = OrganizationalAttitudeDemographicGroups.GetServiceYearsCode(serviceYears),
                 PositionGroupCode = OrganizationalAttitudeDemographicGroups.GetPositionCode(
+                    positionRankTitle,
                     employee.PositionTitle,
                     employee.OrganizationSection?.RankType,
                     employee.OrganizationDepartment?.RankType,
@@ -272,6 +275,55 @@ public class OrganizationalAttitudeController(
             TempData["Error"] = "ثبت پاسخ انجام نشد. ممکن است سهمیه واحد یا ثبت پاسخ کارمند به‌صورت هم‌زمان تکمیل شده باشد.";
             return RedirectToAction(nameof(Participate));
         }
+    }
+
+    private async Task<string?> ResolvePositionRankTitleAsync(Employee employee)
+    {
+        // Match the employee classification used by monthly performance evaluation:
+        // explicit employee rank, then exact rank/position grade/prefix, then org-node rank.
+        if (employee.PerformanceRankId is int rankId)
+        {
+            var selectedRank = await db.MonthlyPerformanceRanks.AsNoTracking()
+                .Where(x => x.Id == rankId)
+                .Select(x => x.Title)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(selectedRank)) return selectedRank;
+        }
+
+        var ranks = await db.MonthlyPerformanceRanks.AsNoTracking()
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Title)
+            .Select(x => x.Title)
+            .ToListAsync();
+        var positionTitle = employee.PositionTitle?.Trim() ?? "";
+        if (!string.IsNullOrWhiteSpace(positionTitle))
+        {
+            var exact = ranks.FirstOrDefault(x =>
+                string.Equals(x, positionTitle, StringComparison.OrdinalIgnoreCase));
+            if (exact is not null) return exact;
+
+            var grade = await db.OrganizationPositionDefinitions.AsNoTracking()
+                .Where(x => x.Title == positionTitle)
+                .Select(x => x.Grade)
+                .FirstOrDefaultAsync();
+            if (!string.IsNullOrWhiteSpace(grade))
+            {
+                var byGrade = ranks.FirstOrDefault(x =>
+                    string.Equals(x, grade.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (byGrade is not null) return byGrade;
+            }
+
+            var byPrefix = ranks
+                .Where(x => positionTitle.StartsWith(x + " ", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.Length)
+                .FirstOrDefault();
+            if (byPrefix is not null) return byPrefix;
+        }
+
+        return employee.OrganizationSection?.RankType
+            ?? employee.OrganizationDepartment?.RankType
+            ?? employee.OrganizationUnit?.RankType
+            ?? employee.OrganizationPosition?.RankType;
     }
 
     private static OrganizationalAttitudeSampleSizeRow? FindEmployeeSampleRow(

@@ -1021,6 +1021,7 @@ public class HRPortalDbContext(DbContextOptions<HRPortalDbContext> options) : Db
             e.Property(x => x.GenderSnapshot).HasMaxLength(20).IsRequired();
             e.Property(x => x.EducationLevelSnapshot).HasMaxLength(100);
             e.Property(x => x.PositionTitleSnapshot).HasMaxLength(300).IsRequired();
+            e.Property(x => x.PositionRankTitleSnapshot).HasMaxLength(100).IsRequired();
             e.Property(x => x.ServiceYearsAtPeriodStart).HasPrecision(9, 2);
             e.Property(x => x.OrganizationUnitSnapshot).HasMaxLength(500).IsRequired();
             e.Property(x => x.SampleGroupTitleSnapshot).HasMaxLength(500).IsRequired();

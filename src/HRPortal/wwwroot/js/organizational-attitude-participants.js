@@ -108,7 +108,10 @@
     search?.addEventListener("input", () => { state.page = 1; render(); });
     filters.forEach(select => select.addEventListener("change", () => { state.page = 1; render(); }));
     pageSizeSelect?.addEventListener("change", () => {
-        state.pageSize = Math.max(0, Number(pageSizeSelect.value) || 10);
+        const requestedSize = Number(pageSizeSelect.value);
+        state.pageSize = Number.isFinite(requestedSize) && requestedSize >= 0
+            ? requestedSize
+            : 10;
         state.page = 1;
         render();
     });

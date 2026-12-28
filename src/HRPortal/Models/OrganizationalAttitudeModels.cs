@@ -85,10 +85,10 @@ public static class OrganizationalAttitudeDemographicGroups
     {
         if (!serviceYears.HasValue || serviceYears.Value < 0) return null;
         return serviceYears.Value < 5m ? 1 :
-            serviceYears.Value <= 10m ? 2 :
-            serviceYears.Value <= 15m ? 3 :
-            serviceYears.Value <= 20m ? 4 :
-            serviceYears.Value <= 25m ? 5 : 6;
+            serviceYears.Value < 11m ? 2 :
+            serviceYears.Value < 16m ? 3 :
+            serviceYears.Value < 21m ? 4 :
+            serviceYears.Value < 26m ? 5 : 6;
     }
 
     public static int? GetGenderCode(string? gender)
@@ -131,7 +131,7 @@ public static class OrganizationalAttitudeDemographicGroups
     private static string Normalize(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "";
-        return string.Concat(value.Trim()
+        return new string(value.Trim()
             .Replace('ي', 'ی')
             .Replace('ك', 'ک')
             .Where(character => !char.IsWhiteSpace(character) &&

@@ -142,11 +142,128 @@
                     @foreach (var m in Model.UnitMetrics) { <tr><td><strong>@m.Title</strong></td><td>@m.Count</td><td>@m.AverageScore.ToString("N2")</td><td><strong>@m.Percent.ToString("N1")٪</strong></td></tr> }
                 </tbody></table></div>
             </section>
+
+            <section class="oa-card oa-participants-card" id="oa-participants-section">
+                <div class="oa-admin-heading">
+                    <div>
+                        <h2>ریز اطلاعات شرکت‌کنندگان دوره</h2>
+                        <p>اطلاعات هر پاسخ به تفکیک ویژگی‌های جمعیت‌شناختی، واحد سازمانی، پست و امتیاز؛ نام و شماره پرسنلی در این جدول نمایش داده نمی‌شود.</p>
+                    </div>
+                    <span class="oa-count-pill" id="oa-participants-total">@Model.ParticipantRows.Count رکورد</span>
+                </div>
+
+                <div class="oa-participant-controls" data-oa-participant-controls>
+                    <label class="oa-participant-search">
+                        <span>جستجوی لحظه‌ای</span>
+                        <input type="search" id="oaParticipantSearch" autocomplete="off" placeholder="جستجو در واحد، پست، جنسیت، تحصیلات..." />
+                    </label>
+                    <label>
+                        <span>واحد سازمانی</span>
+                        <select data-oa-filter="unit"><option value="">همه واحدها</option></select>
+                    </label>
+                    <label>
+                        <span>واحد نمونه‌گیری</span>
+                        <select data-oa-filter="sample"><option value="">همه واحدهای نمونه‌گیری</option></select>
+                    </label>
+                    <label>
+                        <span>نوع پست</span>
+                        <select data-oa-filter="position"><option value="">همه پست‌ها</option></select>
+                    </label>
+                    <label>
+                        <span>جنسیت</span>
+                        <select data-oa-filter="gender"><option value="">همه</option></select>
+                    </label>
+                    <label>
+                        <span>تحصیلات</span>
+                        <select data-oa-filter="education"><option value="">همه</option></select>
+                    </label>
+                    <label>
+                        <span>منبع داده</span>
+                        <select data-oa-filter="source">
+                            <option value="">همه پاسخ‌ها</option>
+                            <option value="real">پاسخ کارمند</option>
+                            <option value="generated">تولیدی (آزمایشی)</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>تعداد ردیف در صفحه</span>
+                        <select id="oaParticipantPageSize">
+                            <option value="10" selected>۱۰</option>
+                            <option value="20">۲۰</option>
+                            <option value="50">۵۰</option>
+                            <option value="100">۱۰۰</option>
+                            <option value="0">همه</option>
+                        </select>
+                    </label>
+                </div>
+
+                <div class="oa-participant-resultbar">
+                    <span id="oaParticipantResultCount" aria-live="polite">در حال نمایش رکوردها...</span>
+                    <button type="button" class="oa-participant-reset" id="oaParticipantReset">پاک کردن فیلترها</button>
+                </div>
+
+                <div class="oa-table-wrap oa-participant-table-wrap">
+                    <table class="oa-admin-table oa-participant-table" data-oa-participants-table>
+                        <thead>
+                            <tr>
+                                <th><button type="button" data-oa-sort="age" data-sort-type="number">سن</button></th>
+                                <th><button type="button" data-oa-sort="gender">جنسیت</button></th>
+                                <th><button type="button" data-oa-sort="education">تحصیلات</button></th>
+                                <th><button type="button" data-oa-sort="service" data-sort-type="number">سابقه خدمت</button></th>
+                                <th><button type="button" data-oa-sort="unit">عنوان واحد سازمانی</button></th>
+                                <th><button type="button" data-oa-sort="sample">واحد نمونه‌گیری</button></th>
+                                <th><button type="button" data-oa-sort="position">نوع پست</button></th>
+                                <th><button type="button" data-oa-sort="source">منبع داده</button></th>
+                                <th><button type="button" data-oa-sort="total" data-sort-type="number">مجموع امتیاز</button></th>
+                                <th><button type="button" data-oa-sort="average" data-sort-type="number">میانگین هر پرسش</button></th>
+                                <th><button type="button" data-oa-sort="percent" data-sort-type="number">شاخص نگرش</button></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var row in Model.ParticipantRows)
+                        {
+                            <tr data-oa-participant-row
+                                data-age="@(row.Age?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                data-gender="@row.Gender"
+                                data-education="@row.Education"
+                                data-service="@(row.ServiceYears?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                data-unit="@row.OrganizationUnit"
+                                data-sample="@row.SampleUnit"
+                                data-position="@row.Position"
+                                data-source="@(row.IsGenerated ? "generated" : "real")"
+                                data-total="@row.TotalScore.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                data-average="@row.AverageScore.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                data-percent="@row.AttitudePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                                <td>@(row.Age?.ToString("N0") ?? "نامشخص")</td>
+                                <td>@row.Gender</td>
+                                <td>@row.Education</td>
+                                <td>@(row.ServiceYears?.ToString("N1") ?? "نامشخص")</td>
+                                <td>@row.OrganizationUnit</td>
+                                <td>@row.SampleUnit</td>
+                                <td>@row.Position</td>
+                                <td><span class="oa-source-pill @(row.IsGenerated ? "generated" : "real")">@(row.IsGenerated ? "تولیدی (آزمایشی)" : "پاسخ کارمند")</span></td>
+                                <td>@row.TotalScore.ToString("N0")</td>
+                                <td>@row.AverageScore.ToString("N2")</td>
+                                <td>@row.AttitudePercent.ToString("N1")٪</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                    <div class="oa-participant-empty" id="oaParticipantEmpty" hidden>با فیلترها و عبارت جستجوی انتخاب‌شده، رکوردی پیدا نشد.</div>
+                </div>
+
+                <div class="oa-participant-pagination">
+                    <button type="button" id="oaParticipantPrev" class="oa-page-button">قبلی</button>
+                    <span id="oaParticipantPageInfo" aria-live="polite"></span>
+                    <button type="button" id="oaParticipantNext" class="oa-page-button">بعدی</button>
+                </div>
+            </section>
         }
     }
 </div>
 @section Scripts {
     <script src="~/js/organizational-attitude-dashboard.js" asp-append-version="true"></script>
+    <script src="~/js/organizational-attitude-participants.js" asp-append-version="true"></script>
 }
 <style>
 .oa-report-filter form{display:flex;align-items:flex-end;gap:22px;flex-wrap:wrap}.oa-report-filter .oa-field{width:min(440px,100%)}.oa-report-period{display:flex;flex-direction:column;gap:5px;color:#738497;font-size:.78rem}.oa-report-period strong{color:#244d6b;font-size:.9rem}.oa-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}.oa-kpi{padding:19px;border:1px solid #e2e9ef;border-radius:15px;background:#fff;box-shadow:0 5px 17px rgba(24,49,71,.035)}.oa-kpi span{display:block;color:#65798b;font-size:.78rem;font-weight:700}.oa-kpi strong{display:block;margin:9px 0 5px;color:#193e5b;font-size:1.6rem;font-weight:900}.oa-kpi small{color:#91a0ad;font-size:.72rem}.oa-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.oa-metric-card{padding:15px;border:1px solid #e5ebf0;border-radius:12px}.oa-metric-title{min-height:38px;color:#4e6478;font-size:.82rem;font-weight:800}.oa-metric-value{margin:8px 0;color:#1b4564;font-size:1.4rem;font-weight:900}.oa-metric-track,.oa-bar-track{height:8px;border-radius:20px;overflow:hidden;background:#e9eef2}.oa-metric-track span,.oa-bar-track i{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#2c6086,#7ba2be)}.oa-metric-card small{display:block;margin-top:9px;color:#8795a2;font-size:.72rem}.oa-bars{display:grid;gap:12px}.oa-bar-row{display:grid;grid-template-columns:minmax(180px,3fr) minmax(100px,4fr) 85px 65px;align-items:center;gap:12px}.oa-bar-row>span{font-size:.78rem;color:#50657a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oa-bar-row strong{font-size:.76rem;color:#365771;white-space:nowrap}.oa-bar-row small{color:#8997a4;font-size:.7rem}.oa-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.oa-report-grid .oa-card{margin:0}.oa-report-grid h2{margin:0;color:#244a68;font-size:.95rem}.oa-report-caption{margin:7px 0 15px;color:#93a0ac;font-size:.74rem}.oa-breakdown{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin:12px 0}.oa-breakdown div strong{display:block;color:#52687d;font-size:.79rem}.oa-breakdown div small{display:block;color:#9aa6b1;font-size:.7rem}.oa-breakdown>b{color:#305d7c;font-size:.8rem}.oa-breakdown>span{grid-column:span 2;height:6px;border-radius:20px;background:#edf1f4;overflow:hidden}.oa-breakdown>span i{display:block;height:100%;background:#6d94b0;border-radius:20px}

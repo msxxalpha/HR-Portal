@@ -42,6 +42,32 @@ public class OrganizationalAttitudeReportsController(HRPortalDbContext db) : Con
 
         vm.ResponseCount = responses.Count;
         vm.GeneratedResponseCount = responses.Count(x => x.IsGenerated);
+        vm.ParticipantRows = responses.Select(response =>
+        {
+            var answerCount = response.Answers.Count;
+            var position = !string.IsNullOrWhiteSpace(response.PositionTitleSnapshot)
+                ? response.PositionTitleSnapshot
+                : !string.IsNullOrWhiteSpace(response.PositionRankTitleSnapshot)
+                    ? response.PositionRankTitleSnapshot
+                    : "نامشخص";
+            return new OrganizationalAttitudeParticipantRowVm
+            {
+                Age = response.AgeAtPeriodStart,
+                Gender = string.IsNullOrWhiteSpace(response.GenderSnapshot) ? "نامشخص" : response.GenderSnapshot,
+                Education = string.IsNullOrWhiteSpace(response.EducationLevelSnapshot) ? "ثبت‌نشده" : response.EducationLevelSnapshot,
+                ServiceYears = response.ServiceYearsAtPeriodStart,
+                OrganizationUnit = string.IsNullOrWhiteSpace(response.OrganizationUnitSnapshot)
+                    ? "نامشخص" : response.OrganizationUnitSnapshot,
+                SampleUnit = string.IsNullOrWhiteSpace(response.SampleGroupTitleSnapshot)
+                    ? "نامشخص" : response.SampleGroupTitleSnapshot,
+                Position = position,
+                IsGenerated = response.IsGenerated,
+                AnswerCount = answerCount,
+                TotalScore = response.TotalScore,
+                AverageScore = answerCount == 0 ? 0m : Math.Round(response.TotalScore / (decimal)answerCount, 2),
+                AttitudePercent = answerCount == 0 ? 0m : Math.Round(response.TotalScore * 100m / (answerCount * 5m), 1)
+            };
+        }).ToList();
         vm.CompletionPercent = period.SampleSize <= 0
             ? 0
             : Math.Round(responses.Count * 100m / period.SampleSize, 1);

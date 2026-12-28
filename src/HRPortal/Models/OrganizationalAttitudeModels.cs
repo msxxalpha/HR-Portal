@@ -362,6 +362,23 @@ public class OrganizationalAttitudeReportVm
     public List<OrganizationalAttitudeMetricVm> PositionMetrics { get; set; } = [];
     public List<OrganizationalAttitudeMetricVm> UnitMetrics { get; set; } = [];
     public List<OrganizationalAttitudeUnitSampleProgressVm> UnitSampleProgress { get; set; } = [];
+    public List<OrganizationalAttitudeParticipantRowVm> ParticipantRows { get; set; } = [];
+}
+
+public class OrganizationalAttitudeParticipantRowVm
+{
+    public int? Age { get; set; }
+    public string Gender { get; set; } = "";
+    public string Education { get; set; } = "";
+    public decimal? ServiceYears { get; set; }
+    public string OrganizationUnit { get; set; } = "";
+    public string SampleUnit { get; set; } = "";
+    public string Position { get; set; } = "";
+    public bool IsGenerated { get; set; }
+    public int AnswerCount { get; set; }
+    public int TotalScore { get; set; }
+    public decimal AverageScore { get; set; }
+    public decimal AttitudePercent { get; set; }
 }
 
 public class OrganizationalAttitudeMetricVm

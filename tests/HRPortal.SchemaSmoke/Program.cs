@@ -55,6 +55,11 @@ foreach (var fixture in new[] { "HRPortal_SchemaLegacy_Test", "HRPortal_SchemaPa
             // The engineering-document archive schema must also upgrade old databases
             // and remain safe to execute on every subsequent application startup.
             await EngineeringDocumentSchemaInitializer.InitializeAsync(db);
+            // Exercise the organizational-attitude schema on both legacy and partial
+            // databases, including repeatable startup and the generated-data provenance columns.
+            await OrganizationalAttitudeSchemaInitializer.InitializeAsync(db);
+            await OrganizationalAttitudeSchemaInitializer.InitializeAsync(db);
+            await VerifyOrganizationalAttitudeSchemaAsync(db);
 
             // Insert a document using the legacy publication shape after columns have
             // been added but before the repeatable migration/backfill pass.
@@ -304,6 +309,101 @@ static async Task VerifyEngineeringDocumentArchiveAsync(HRPortalDbContext db)
         "PDF BLOB content and SHA-256 hashes must persist for every version.");
     Check(versions.Count(x => x.IsCurrent) == 1,
         "Exactly one current engineering-document version must be retained.");
+}
+
+
+static async Task VerifyOrganizationalAttitudeSchemaAsync(HRPortalDbContext db)
+{
+    var questionCount = await db.OrganizationalAttitudeQuestions.CountAsync();
+    Check(questionCount == OrganizationalAttitudeSeedData.SeedQuestionCount,
+        "Organizational-attitude question bank was not seeded or repeatable.");
+
+    var question = await db.OrganizationalAttitudeQuestions.AsNoTracking()
+        .OrderBy(x => x.Id).FirstAsync();
+    var start = new DateTime(2026, 1, 1);
+    var period = new OrganizationalAttitudePeriod
+    {
+        Code = "OAS-SCHEMA-SMOKE",
+        Title = "آزمون ارتقای نگرش‌سنجی",
+        PeriodStartDate = start,
+        PeriodEndDate = start.AddDays(10),
+        ResponseStartDate = start,
+        ResponseEndDate = start.AddDays(10),
+        SampleSize = 1,
+        SampleSizeCalculated = 1m,
+        IsEnabled = true
+    };
+    db.OrganizationalAttitudePeriods.Add(period);
+    await db.SaveChangesAsync();
+
+    var sampleRow = new OrganizationalAttitudeSampleSizeRow
+    {
+        PeriodId = period.Id,
+        OrganizationNodeId = 910,
+        OrganizationNodeCodeSnapshot = "OAS-SMOKE-UNIT",
+        OrganizationNodeTitleSnapshot = "واحد آزمون",
+        SortOrder = 1,
+        P = 0.5m,
+        Q = 0.5m,
+        PopulationN = 1,
+        D = 0.1m,
+        Z = 1.96m,
+        Numerator = 96.04m,
+        Denominator = 96.04m,
+        CalculatedSampleSize = 1m,
+        RequiredParticipants = 1
+    };
+    db.OrganizationalAttitudeSampleSizeRows.Add(sampleRow);
+    await db.SaveChangesAsync();
+
+    var batchId = Guid.NewGuid();
+    var response = new OrganizationalAttitudeResponse
+    {
+        PeriodId = period.Id,
+        EmployeeId = 1,
+        SampleSizeRowId = sampleRow.Id,
+        SampleGroupNodeId = sampleRow.OrganizationNodeId,
+        SampleGroupTitleSnapshot = sampleRow.OrganizationNodeTitleSnapshot,
+        PersonnelNumberSnapshot = "SCHEMA-001",
+        FullNameSnapshot = "آزمون دیتابیس",
+        GenderSnapshot = "مرد",
+        EducationLevelSnapshot = "دیپلم",
+        PositionTitleSnapshot = "کارشناس",
+        PositionRankTitleSnapshot = "کارشناس",
+        AgeAtPeriodStart = 30,
+        ServiceYearsAtPeriodStart = 5m,
+        AgeGroupCode = 2,
+        EducationGroupCode = 2,
+        ServiceYearsGroupCode = 2,
+        PositionGroupCode = 5,
+        GenderGroupCode = 1,
+        OrganizationUnitSnapshot = "واحد آزمون",
+        TotalScore = 3,
+        IsGenerated = true,
+        GenerationBatchId = batchId,
+        SubmittedAtUtc = DateTime.UtcNow,
+        Answers =
+        [
+            new OrganizationalAttitudeAnswer
+            {
+                QuestionId = question.Id,
+                QuestionCodeSnapshot = question.Code,
+                QuestionTitleSnapshot = question.Title,
+                QuestionTypeSnapshot = question.Type,
+                SortOrderSnapshot = question.SortOrder,
+                Score = 3
+            }
+        ]
+    };
+    db.OrganizationalAttitudeResponses.Add(response);
+    await db.SaveChangesAsync();
+
+    var stored = await db.OrganizationalAttitudeResponses.AsNoTracking()
+        .Where(x => x.Id == response.Id)
+        .Select(x => new { x.IsGenerated, x.GenerationBatchId, x.Answers.Count })
+        .SingleAsync();
+    Check(stored.IsGenerated && stored.GenerationBatchId == batchId && stored.Count == 1,
+        "Generated response provenance and linked answer did not persist.");
 }
 
 static async Task CreateLegacyFixture(SqlConnection connection)

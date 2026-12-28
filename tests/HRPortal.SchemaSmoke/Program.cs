@@ -400,9 +400,11 @@ static async Task VerifyOrganizationalAttitudeSchemaAsync(HRPortalDbContext db)
 
     var stored = await db.OrganizationalAttitudeResponses.AsNoTracking()
         .Where(x => x.Id == response.Id)
-        .Select(x => new { x.IsGenerated, x.GenerationBatchId, x.Answers.Count })
+        .Select(x => new { x.IsGenerated, x.GenerationBatchId })
         .SingleAsync();
-    Check(stored.IsGenerated && stored.GenerationBatchId == batchId && stored.Count == 1,
+    var answerCount = await db.OrganizationalAttitudeAnswers.AsNoTracking()
+        .CountAsync(x => x.ResponseId == response.Id);
+    Check(stored.IsGenerated && stored.GenerationBatchId == batchId && answerCount == 1,
         "Generated response provenance and linked answer did not persist.");
 }
 

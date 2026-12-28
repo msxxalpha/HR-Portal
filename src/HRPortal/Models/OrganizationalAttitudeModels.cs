@@ -131,13 +131,15 @@ public static class OrganizationalAttitudeDemographicGroups
     private static string Normalize(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return "";
-        return new string(value.Trim()
+        var normalizedCharacters = value.Trim()
             .Replace('ي', 'ی')
             .Replace('ك', 'ک')
             .Where(character => !char.IsWhiteSpace(character) &&
                 character != '\u200c' && character != '\u200f' &&
-                character != '/' && character != '-' && character != 'ـ'))
+                character != '/' && character != '-' && character != 'ـ')
             .ToArray();
+
+        return new string(normalizedCharacters);
     }
 }
 

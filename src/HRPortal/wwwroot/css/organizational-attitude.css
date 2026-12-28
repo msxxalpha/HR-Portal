@@ -65,3 +65,23 @@
 .oa-period-preview strong{display:block;color:#294f6c;margin-top:4px;font-size:.83rem}
 @media(max-width:750px){.oa-period-preview{grid-template-columns:1fr 1fr}.oa-wizard-steps{flex-direction:column;align-items:stretch}}
 @media(max-width:600px){.oa-period-preview{grid-template-columns:1fr}}
+
+
+/* Organizational attitude dashboard charts */
+.oa-dashboard-charts-section{margin-top:18px}
+.oa-dashboard-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.oa-chart-card{min-width:0;padding:16px;border:1px solid #e3eaf0;border-radius:13px;background:#fff}
+.oa-chart-card h3{margin:0;color:#244b69;font-size:.92rem;font-weight:850}
+.oa-chart-card>p{margin:5px 0 8px;color:#8795a3;font-size:.73rem;line-height:1.8}
+.oa-chart-container{width:100%;min-height:300px;overflow:hidden}
+.oa-chart-container svg{display:block;width:100%;height:auto;min-height:280px;overflow:visible}
+.oa-chart-container .oa-chart-gridline{stroke:#e9eef2;stroke-width:1}
+.oa-chart-container .oa-chart-axis{stroke:#9aabba;stroke-width:1}
+.oa-chart-container .oa-chart-tick{fill:#8998a6;font-size:11px}
+.oa-chart-container .oa-chart-xlabel{fill:#52697d;font-size:11px}
+.oa-chart-container .oa-chart-value{fill:#244d6c;font-size:11px;font-weight:800}
+.oa-chart-container .oa-chart-line{fill:none;stroke:#2d648c;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.oa-chart-container .oa-chart-point{fill:#fff;stroke:#2d648c;stroke-width:3}
+.oa-chart-container .oa-chart-bar{fill:#477a9d}
+.oa-chart-empty{display:grid;min-height:270px;place-items:center;color:#8b99a6;font-size:.82rem}
+@media(max-width:850px){.oa-dashboard-chart-grid{grid-template-columns:1fr}}

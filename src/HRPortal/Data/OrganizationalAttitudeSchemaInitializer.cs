@@ -101,8 +101,14 @@ CREATE TABLE dbo.OrganizationalAttitudeResponses(
     FullNameSnapshot nvarchar(250) NOT NULL,
     GenderSnapshot nvarchar(20) NOT NULL,
     EducationLevelSnapshot nvarchar(100) NULL,
+    PositionTitleSnapshot nvarchar(300) NOT NULL CONSTRAINT DF_OA_Responses_PositionTitle DEFAULT(N''),
     AgeAtPeriodStart int NULL,
     ServiceYearsAtPeriodStart decimal(9,2) NULL,
+    AgeGroupCode int NULL,
+    EducationGroupCode int NULL,
+    ServiceYearsGroupCode int NULL,
+    PositionGroupCode int NULL,
+    GenderGroupCode int NULL,
     OrganizationUnitSnapshot nvarchar(500) NOT NULL,
     TotalScore int NOT NULL,
     SubmittedAtUtc datetime2 NOT NULL CONSTRAINT DF_OA_Responses_Submitted DEFAULT(SYSUTCDATETIME()),
@@ -119,6 +125,18 @@ IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'SampleGroupNodeId') IS N
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD SampleGroupNodeId int NULL;
 IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'SampleGroupTitleSnapshot') IS NULL
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD SampleGroupTitleSnapshot nvarchar(500) NOT NULL CONSTRAINT DF_OA_Responses_SampleGroupTitle_Migration DEFAULT(N'');
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD PositionTitleSnapshot nvarchar(300) NOT NULL CONSTRAINT DF_OA_Responses_PositionTitle_Migration DEFAULT(N'');
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'AgeGroupCode') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD AgeGroupCode int NULL;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'EducationGroupCode') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD EducationGroupCode int NULL;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'ServiceYearsGroupCode') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD ServiceYearsGroupCode int NULL;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionGroupCode') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD PositionGroupCode int NULL;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenderGroupCode') IS NULL
+    ALTER TABLE dbo.OrganizationalAttitudeResponses ADD GenderGroupCode int NULL;
 IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys WHERE name=N'FK_OA_Responses_SampleSizeRow')
     ALTER TABLE dbo.OrganizationalAttitudeResponses ADD CONSTRAINT FK_OA_Responses_SampleSizeRow FOREIGN KEY(SampleSizeRowId) REFERENCES dbo.OrganizationalAttitudeSampleSizeRows(Id) ON DELETE SET NULL;",
             @"IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
@@ -155,7 +173,17 @@ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.Organiza
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers') AND name=N'IX_OA_Answers_Question')
     CREATE INDEX IX_OA_Answers_Question ON dbo.OrganizationalAttitudeAnswers(QuestionId,ResponseId);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeQuestions') AND name=N'IX_OA_Questions_Type_Order')
-    CREATE INDEX IX_OA_Questions_Type_Order ON dbo.OrganizationalAttitudeQuestions([Type],IsActive,SortOrder);"
+    CREATE INDEX IX_OA_Questions_Type_Order ON dbo.OrganizationalAttitudeQuestions([Type],IsActive,SortOrder);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_AgeGroup')
+    CREATE INDEX IX_OA_Responses_Period_AgeGroup ON dbo.OrganizationalAttitudeResponses(PeriodId,AgeGroupCode);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_EducationGroup')
+    CREATE INDEX IX_OA_Responses_Period_EducationGroup ON dbo.OrganizationalAttitudeResponses(PeriodId,EducationGroupCode);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_ServiceGroup')
+    CREATE INDEX IX_OA_Responses_Period_ServiceGroup ON dbo.OrganizationalAttitudeResponses(PeriodId,ServiceYearsGroupCode);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_PositionGroup')
+    CREATE INDEX IX_OA_Responses_Period_PositionGroup ON dbo.OrganizationalAttitudeResponses(PeriodId,PositionGroupCode);
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'dbo.OrganizationalAttitudeResponses') AND name=N'IX_OA_Responses_Period_GenderGroup')
+    CREATE INDEX IX_OA_Responses_Period_GenderGroup ON dbo.OrganizationalAttitudeResponses(PeriodId,GenderGroupCode);"
         };
 
         for (var index = 0; index < steps.Length; index++)
@@ -185,6 +213,13 @@ IF OBJECT_ID(N'dbo.OrganizationalAttitudeSampleSizeRows',N'U') IS NULL
     THROW 51127, N'OrganizationalAttitudeSampleSizeRows table is missing.', 1;
 IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'SampleSizeRowId') IS NULL
     THROW 51128, N'OrganizationalAttitudeResponses.SampleSizeRowId is missing.', 1;
+IF COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'AgeGroupCode') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'EducationGroupCode') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'ServiceYearsGroupCode') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionGroupCode') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'GenderGroupCode') IS NULL OR
+   COL_LENGTH(N'dbo.OrganizationalAttitudeResponses', N'PositionTitleSnapshot') IS NULL
+    THROW 51129, N'OrganizationalAttitudeResponses demographic classification columns are missing.', 1;
 IF OBJECT_ID(N'dbo.OrganizationalAttitudeAnswers',N'U') IS NULL
     THROW 51125, N'OrganizationalAttitudeAnswers table is missing.', 1;
 IF OBJECT_ID(N'dbo.OrganizationalAttitudePeriodExtensions',N'U') IS NULL

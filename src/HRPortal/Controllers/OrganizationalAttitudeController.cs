@@ -151,6 +151,7 @@ public class OrganizationalAttitudeController(
                 .Include(x => x.OrganizationUnit)
                 .Include(x => x.OrganizationDepartment)
                 .Include(x => x.OrganizationSection)
+                .Include(x => x.OrganizationPosition)
                 .FirstOrDefaultAsync(x => x.Id == employeeId && x.Status == "فعال");
             if (employee is null)
                 throw new InvalidOperationException("پرونده کارمند فعال برای حساب کاربری یافت نشد.");
@@ -227,8 +228,19 @@ public class OrganizationalAttitudeController(
                 FullNameSnapshot = $"{employee.FirstName} {employee.LastName}".Trim(),
                 GenderSnapshot = employee.Gender,
                 EducationLevelSnapshot = employee.EducationLevel,
+                PositionTitleSnapshot = (employee.PositionTitle ?? "").Trim(),
                 AgeAtPeriodStart = age,
                 ServiceYearsAtPeriodStart = serviceYears,
+                AgeGroupCode = OrganizationalAttitudeDemographicGroups.GetAgeCode(age),
+                EducationGroupCode = OrganizationalAttitudeDemographicGroups.GetEducationCode(employee.EducationLevel),
+                ServiceYearsGroupCode = OrganizationalAttitudeDemographicGroups.GetServiceYearsCode(serviceYears),
+                PositionGroupCode = OrganizationalAttitudeDemographicGroups.GetPositionCode(
+                    employee.PositionTitle,
+                    employee.OrganizationSection?.RankType,
+                    employee.OrganizationDepartment?.RankType,
+                    employee.OrganizationUnit?.RankType,
+                    employee.OrganizationPosition?.RankType),
+                GenderGroupCode = OrganizationalAttitudeDemographicGroups.GetGenderCode(employee.Gender),
                 OrganizationUnitSnapshot = OrganizationLabel(employee),
                 TotalScore = answers.Sum(x => x.Score),
                 SubmittedAtUtc = DateTime.UtcNow,
